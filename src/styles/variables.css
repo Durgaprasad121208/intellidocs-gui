@@ -5,37 +5,53 @@
 
 :root {
   /* ==========================================================================
-     1. Central Brand Tokens
+     1. Central Brand & Button Tokens
      ========================================================================== */
-  --color-primary: #68aafe;
-  --color-primary-hover: #85bbfd;
-  --color-primary-active: #458ff6;
-  --color-primary-light: rgba(104, 170, 254, 0.12);
-  --color-primary-dark: #2563eb;
+  --color-primary: #3f6b2a;
+  --color-primary-hover: #355b23;
+  --color-primary-active: #2e501e;
+  --color-primary-light: rgba(63, 107, 42, 0.12);
+  --color-primary-dark: #2e501e;
+  --color-highlight: #a3c76a;
+
+  /* AI Button Tokens */
+  --color-ai: #7c3aed;
+  --color-ai-hover: #6d28d9;
+  --color-ai-text: #ffffff;
+  --color-ai-outline-text: #7c3aed;
+  --color-ai-outline-border: rgba(124, 58, 237, 0.35);
+  --color-ai-outline-bg: rgba(124, 58, 237, 0.06);
+
+  /* Default Button Tokens */
+  --btn-default-bg: #ffffff;
+  --btn-default-border: #e5dfd0;
 
   /* Status & Utility Colors */
-  --color-info: #0284c7;
-  --color-success: #10b981;
-  --color-warning: #f59e0b;
-  --color-error: #ef4444;
-  --color-avatar-bg: #1e3a8a;
-  --skeleton-bg: rgba(255, 255, 255, 0.08);
+  --color-info: #475467;
+  --color-neutral: #475467;
+  --color-success: #157f3d;
+  --color-warning: #a15c07;
+  --color-error: #b42318;
+  --color-avatar-bg: #1f2a1c;
+  --skeleton-bg: #eee9dd;
 
   /* ==========================================================================
      2. Central Sidebar Design Tokens
      ========================================================================== */
-  --sidebar-bg: #191c20;
-  --sidebar-border: #172030;
+  --sidebar-bg: #1f2a1c;
+  --sidebar-border: #2d3a29;
   --sidebar-logo-title: #ffffff;
-  --sidebar-logo-subtitle: #64748b;
-  --sidebar-section-title: #869bbb;
-  --sidebar-text: #94a3b8;
+  --sidebar-logo-subtitle: #8a9583;
+  --sidebar-section-title: #8a9583;
+  --sidebar-text: #d5dccf;
   --sidebar-text-hover: #ffffff;
-  --sidebar-item-hover-bg: rgba(255, 255, 255, 0.05);
-  --sidebar-item-active-bg: rgba(37, 99, 235, 0.16);
-  --sidebar-item-active-border: #3b82f6;
-  --sidebar-icon: #64748b;
-  --sidebar-icon-active: #60a5fa;
+  --sidebar-card-bg: #263323;
+  --sidebar-item-hover-bg: #263323;
+  --sidebar-item-active-bg: #a3c76a;
+  --sidebar-item-active-text: #1f2a1c;
+  --sidebar-item-active-border: #a3c76a;
+  --sidebar-icon: #8a9583;
+  --sidebar-icon-active: #1f2a1c;
 
   /* ==========================================================================
      3. Global Typography & Font Weights
@@ -81,30 +97,36 @@
   --transition-normal: 250ms cubic-bezier(0.4, 0, 0.2, 1);
 
   /* Shadows */
-  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
-  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
-  --shadow-brand: 0 2px 8px rgba(104, 170, 254, 0.25);
-  --shadow-brand-hover: 0 4px 14px rgba(104, 170, 254, 0.35);
+  --shadow-sm: 0 1px 2px 0 rgba(27, 35, 24, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(27, 35, 24, 0.08), 0 2px 4px -2px rgba(27, 35, 24, 0.06);
+  --shadow-lg: 0 10px 15px -3px rgba(27, 35, 24, 0.08), 0 4px 6px -4px rgba(27, 35, 24, 0.06);
+  --shadow-brand: 0 2px 8px rgba(63, 107, 42, 0.2);
+  --shadow-brand-hover: 0 4px 14px rgba(63, 107, 42, 0.3);
 
-  /* Default theme values (Dark Theme default) */
-  --bg-base: #191c20;
-  --bg-container: #191c20;
-  --bg-header: #191c20;
-  --bg-card: #191c20;
-  --bg-card-hover: #22262b;
-  --bg-elevated: #191c20;
-  --bg-hover: #22262b;
-  --bg-input: rgba(255, 255, 255, 0.04);
+  /* Default Page, Header, Card & Text Tokens */
+  --bg-base: #f7f4ec;
+  --bg-container: #ffffff;
+  --bg-header: #ffffff;
+  --bg-card: #ffffff;
+  --bg-card-hover: #fbf9f3;
+  --bg-elevated: #ffffff;
+  --bg-soft: #fbf9f3;
+  --bg-table-header: #fbf9f3;
+  --bg-tag: #f1ece0;
+  --bg-board: #ebe5d7;
+  --bg-editor: #ebe5d7;
+  --bg-hover: #fbf9f3;
+  --bg-input: #ffffff;
 
-  --border-color: #26292e;
-  --border-color-secondary: #30343c;
+  --border-color: #e5dfd0;
+  --border-color-light: #eee9dd;
+  --border-color-secondary: #eee9dd;
 
-  --text-primary: #f8fafc;
-  --text-heading: #ffffff;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --text-disabled: #475569;
+  --text-heading: #1b2318;
+  --text-primary: #2b3328;
+  --text-secondary: #63695e;
+  --text-muted: #63695e;
+  --text-disabled: #9ca396;
 }
 
 /* ==========================================================================
@@ -113,22 +135,29 @@
 body.dark-theme,
 [data-theme='dark'] {
   --bg-base: #191c20;
-  --bg-container: #191c20;
-  --bg-header: #191c20;
-  --bg-card: #191c20;
-  --bg-card-hover: #22262b;
-  --bg-elevated: #191c20;
-  --bg-hover: #22262b;
+  --bg-container: #1f2421;
+  --bg-header: #1f2421;
+  --bg-card: #1f2421;
+  --bg-card-hover: #263323;
+  --bg-elevated: #263323;
+  --bg-soft: #222922;
+  --bg-table-header: #222922;
+  --bg-tag: #2d3a29;
+  --bg-board: #1b211b;
+  --bg-editor: #1b211b;
+  --bg-hover: #263323;
   --bg-input: rgba(255, 255, 255, 0.04);
 
-  --border-color: #26292e;
-  --border-color-secondary: #30343c;
+  --border-color: #2d3a29;
+  --border-color-light: #263323;
+  --border-color-secondary: #344330;
 
-  --text-primary: #f8fafc;
   --text-heading: #ffffff;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --text-disabled: #475569;
+  --text-primary: #d5dccf;
+  --text-secondary: #8a9583;
+  --text-muted: #8a9583;
+  --text-disabled: #5c6657;
+  --skeleton-bg: rgba(255, 255, 255, 0.08);
 }
 
 /* ==========================================================================
@@ -136,37 +165,45 @@ body.dark-theme,
    ========================================================================== */
 body.light-theme,
 [data-theme='light'] {
-  --bg-base: #f8fafc;
+  --bg-base: #f7f4ec;
   --bg-container: #ffffff;
   --bg-header: #ffffff;
   --bg-card: #ffffff;
-  --bg-card-hover: #ffffff;
+  --bg-card-hover: #fbf9f3;
   --bg-elevated: #ffffff;
-  --bg-hover: #f1f5f9;
-  --bg-input: #f8fafc;
+  --bg-soft: #fbf9f3;
+  --bg-table-header: #fbf9f3;
+  --bg-tag: #f1ece0;
+  --bg-board: #ebe5d7;
+  --bg-editor: #ebe5d7;
+  --bg-hover: #fbf9f3;
+  --bg-input: #ffffff;
 
-  --border-color: #e2e8f0;
-  --border-color-secondary: #cbd5e1;
+  --border-color: #e5dfd0;
+  --border-color-light: #eee9dd;
+  --border-color-secondary: #eee9dd;
 
-  --text-primary: #0f172a;
-  --text-heading: #0f172a;
-  --text-secondary: #64748b;
-  --text-muted: #94a3b8;
-  --text-disabled: #cbd5e1;
-  --skeleton-bg: #e2e8f0;
+  --text-heading: #1b2318;
+  --text-primary: #2b3328;
+  --text-secondary: #63695e;
+  --text-muted: #63695e;
+  --text-disabled: #9ca396;
+  --skeleton-bg: #eee9dd;
 
-  /* Sidebar Light Theme Tokens */
-  --sidebar-bg: #ffffff;
-  --sidebar-border: #e2e8f0;
-  --sidebar-logo-title: #0f172a;
-  --sidebar-logo-subtitle: #64748b;
-  --sidebar-section-title: #64748b;
-  --sidebar-text: #475569;
-  --sidebar-text-hover: #0f172a;
-  --sidebar-item-hover-bg: #f1f5f9;
-  --sidebar-item-active-bg: rgba(18, 95, 179, 0.08);
-  --sidebar-item-active-border: #125fb3;
-  --sidebar-icon: #64748b;
-  --sidebar-icon-active: #125fb3;
-  --color-selected: #125fb3;
+  /* Sidebar Tokens */
+  --sidebar-bg: #1f2a1c;
+  --sidebar-border: #2d3a29;
+  --sidebar-logo-title: #ffffff;
+  --sidebar-logo-subtitle: #8a9583;
+  --sidebar-section-title: #8a9583;
+  --sidebar-text: #d5dccf;
+  --sidebar-text-hover: #ffffff;
+  --sidebar-card-bg: #263323;
+  --sidebar-item-hover-bg: #263323;
+  --sidebar-item-active-bg: #a3c76a;
+  --sidebar-item-active-text: #1f2a1c;
+  --sidebar-item-active-border: #a3c76a;
+  --sidebar-icon: #8a9583;
+  --sidebar-icon-active: #1f2a1c;
+  --color-selected: #a3c76a;
 }

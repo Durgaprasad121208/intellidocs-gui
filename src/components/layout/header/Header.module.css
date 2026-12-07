@@ -1,0 +1,215 @@
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 56px !important;
+  line-height: normal !important;
+  padding: 0 20px !important;
+  background-color: var(--bg-header) !important;
+  border-bottom: 1px solid var(--border-color-light);
+  flex-shrink: 0;
+}
+
+.left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.toggleBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.toggleBtn:hover {
+  background-color: var(--bg-soft);
+  color: var(--text-heading);
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sectionLabel {
+  font-size: var(--font-size-base);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.separator {
+  color: var(--text-secondary);
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+
+.pageTitle {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-heading);
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.searchInput {
+  width: 320px;
+  background-color: var(--bg-soft) !important;
+  border-color: var(--border-color) !important;
+  border-radius: var(--radius-md) !important;
+}
+
+.searchInput:hover,
+.searchInput:focus-within {
+  border-color: var(--color-primary) !important;
+  background-color: var(--bg-header) !important;
+}
+
+.shortcutBadge {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  background-color: var(--bg-header);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-xs);
+  padding: 1px 6px;
+  line-height: 1.4;
+}
+
+.divider {
+  width: 1px;
+  height: 20px;
+  background-color: var(--border-color-light);
+}
+
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.iconBtn:hover {
+  background-color: var(--bg-soft);
+  color: var(--text-heading);
+}
+
+.profileTrigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 4px 4px;
+  border-radius: var(--radius-full);
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.profileTrigger:hover {
+  background-color: var(--bg-soft);
+  border-color: var(--border-color-light);
+}
+
+.avatar {
+  background-color: var(--color-primary) !important;
+  color: #ffffff !important;
+  font-size: var(--font-size-sm) !important;
+  font-weight: var(--font-weight-semibold) !important;
+}
+
+.profileMeta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.2;
+}
+
+.profileName {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-heading);
+}
+
+.profileRole {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.profileChevron {
+  color: var(--text-secondary);
+}
+
+@media (max-width: 1024px) {
+  .searchInput {
+    width: 220px;
+  }
+
+  .shortcutBadge {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .header {
+    padding: 0 12px !important;
+    gap: 8px;
+  }
+
+  .sectionLabel,
+  .separator {
+    display: none;
+  }
+
+  .searchInput {
+    display: none;
+  }
+
+  .divider {
+    display: none;
+  }
+
+  .right {
+    gap: 4px;
+  }
+
+  .profileTrigger {
+    padding: 2px;
+  }
+
+  .profileMeta,
+  .profileChevron {
+    display: none;
+  }
+}

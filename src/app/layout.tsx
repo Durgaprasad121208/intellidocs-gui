@@ -15,10 +15,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" data-theme="dark" className="dark" suppressHydrationWarning>
-      <body className="dark-theme" suppressHydrationWarning>
+    <html lang="en" data-theme="light" className="light" suppressHydrationWarning>
+      <body className="light-theme" suppressHydrationWarning>
         <StoreProvider>
-          <ThemeProvider defaultMode="dark">
+          <ThemeProvider defaultMode="light">
             <MainLayout>{children}</MainLayout>
           </ThemeProvider>
         </StoreProvider>

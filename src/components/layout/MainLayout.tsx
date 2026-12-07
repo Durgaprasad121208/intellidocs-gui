@@ -1,19 +1,39 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Layout } from 'antd';
+import { Sidebar } from './sidebar/Sidebar';
+import { Header } from './header/Header';
+import { SUPER_ADMIN } from '@/lib/data/role';
 import styles from './MainLayout.module.css';
 
 const { Content } = Layout;
 
 export interface MainLayoutProps {
   children: React.ReactNode;
+  role?: string;
 }
 
-export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
+export const MainLayout: React.FC<MainLayoutProps> = ({
+  children,
+  role = SUPER_ADMIN,
+}) => {
+  const [mobileOpen, setMobileOpen] = useState(false);
+
   return (
-    <Layout className={styles.mainLayout}>
-      <Content className={styles.content}>{children}</Content>
+    <Layout className={styles.mainLayout} hasSider>
+      <Sidebar
+        role={role}
+        mobileOpen={mobileOpen}
+        onCloseMobile={() => setMobileOpen(false)}
+      />
+      <Layout className={styles.innerLayout}>
+        <Header
+          role={role}
+          onMobileMenuToggle={() => setMobileOpen((prev) => !prev)}
+        />
+        <Content className={styles.content}>{children}</Content>
+      </Layout>
     </Layout>
   );
 };

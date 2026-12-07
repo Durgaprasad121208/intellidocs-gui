@@ -13,10 +13,10 @@ export interface ThemeContextType {
 }
 
 const ThemeContext = createContext<ThemeContextType>({
-  isDarkMode: true,
+  isDarkMode: false,
   toggleTheme: () => {},
   setTheme: () => {},
-  themeMode: 'dark',
+  themeMode: 'light',
 });
 
 export const useTheme = () => useContext(ThemeContext);
@@ -28,7 +28,7 @@ export interface ThemeProviderProps {
 
 export const ThemeProvider: React.FC<ThemeProviderProps> = ({
   children,
-  defaultMode = 'dark',
+  defaultMode = 'light',
 }) => {
   const [isDarkMode, setIsDarkMode] = useState<boolean>(defaultMode === 'dark');
 

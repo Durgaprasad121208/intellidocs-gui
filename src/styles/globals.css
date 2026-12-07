@@ -33,6 +33,10 @@ code, kbd, samp, pre {
   font-family: var(--font-family-code);
 }
 
+h1, h2, h3, h4, h5, h6 {
+  color: var(--text-heading);
+}
+
 a {
   color: inherit;
   text-decoration: none;
@@ -41,6 +45,35 @@ a {
 
 a:hover {
   color: var(--color-primary-hover);
+}
+
+/* ==========================================================================
+   AI Button Utility Classes
+   ========================================================================== */
+.btn-ai {
+  background-color: var(--color-ai) !important;
+  border-color: var(--color-ai) !important;
+  color: var(--color-ai-text) !important;
+}
+
+.btn-ai:hover,
+.btn-ai:focus-visible {
+  background-color: var(--color-ai-hover) !important;
+  border-color: var(--color-ai-hover) !important;
+  color: var(--color-ai-text) !important;
+}
+
+.btn-ai-outline {
+  color: var(--color-ai-outline-text) !important;
+  border-color: var(--color-ai-outline-border) !important;
+  background-color: var(--color-ai-outline-bg) !important;
+}
+
+.btn-ai-outline:hover,
+.btn-ai-outline:focus-visible {
+  color: var(--color-ai-hover) !important;
+  border-color: var(--color-ai) !important;
+  background-color: rgba(124, 58, 237, 0.12) !important;
 }
 
 /* ==========================================================================
