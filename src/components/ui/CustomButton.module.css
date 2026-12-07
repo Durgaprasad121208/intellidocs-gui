@@ -4,7 +4,7 @@
   justify-content: center;
   gap: 6px;
   font-weight: var(--font-weight-medium) !important;
-  border-radius: var(--radius-md) !important;
+  border-radius: var(--radius-sm) !important;
   transition: background-color var(--transition-fast),
     border-color var(--transition-fast),
     color var(--transition-fast),

@@ -121,7 +121,10 @@ export const darkThemeConfig: ThemeConfig = {
       colorPrimaryHover: colorTokens.primaryHover,
       colorPrimaryActive: colorTokens.primaryActive,
       primaryColor: '#ffffff',
-      borderRadius: 8,
+      defaultBg: colorTokens.dark.bgElevated,
+      defaultBorderColor: colorTokens.dark.borderSecondary,
+      defaultColor: colorTokens.dark.textPrimary,
+      borderRadius: 6,
       fontWeight: 500,
     },
     Card: {
@@ -189,7 +192,7 @@ export const lightThemeConfig: ThemeConfig = {
       defaultBg: '#ffffff',
       defaultBorderColor: colorTokens.light.border,
       defaultColor: colorTokens.light.textPrimary,
-      borderRadius: 8,
+      borderRadius: 6,
       fontWeight: 500,
     },
     Card: {

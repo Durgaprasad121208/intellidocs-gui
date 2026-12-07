@@ -162,6 +162,12 @@ body.dark-theme,
   --text-muted: #8a9583;
   --text-disabled: #5c6657;
   --skeleton-bg: rgba(255, 255, 255, 0.08);
+
+  --btn-default-bg: #263323;
+  --btn-default-border: #344330;
+  --color-ai-outline-text: #a78bfa;
+  --color-ai-outline-border: rgba(167, 139, 250, 0.45);
+  --color-ai-outline-bg: rgba(124, 58, 237, 0.14);
 }
 
 /* ==========================================================================

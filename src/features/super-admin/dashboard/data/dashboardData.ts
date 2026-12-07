@@ -1,0 +1,196 @@
+import type {
+  ChartRange,
+  DocumentsSeriesData,
+  KpiMetric,
+  OnboardingItem,
+  PlanBreakdownItem,
+  PlatformEventItem,
+  TenantHealthRow,
+} from '../types';
+
+export const KPI_METRICS: KpiMetric[] = [
+  {
+    id: 'organisations',
+    label: 'Organisations',
+    value: '5',
+    deltaHighlight: '+2',
+    delta: 'this quarter',
+    iconName: 'building',
+    color: '#3f6b2a',
+    areaColor: 'rgba(63, 107, 42, 0.14)',
+    iconBg: 'rgba(63, 107, 42, 0.12)',
+    sparkline: [2, 2, 3, 3, 4, 4, 5],
+  },
+  {
+    id: 'licensed-users',
+    label: 'Licensed users',
+    value: '125',
+    deltaHighlight: '+18%',
+    delta: 'vs last month',
+    iconName: 'users',
+    color: '#7c3aed',
+    areaColor: 'rgba(124, 58, 237, 0.14)',
+    iconBg: 'rgba(124, 58, 237, 0.10)',
+    sparkline: [68, 76, 84, 92, 101, 112, 125],
+  },
+  {
+    id: 'storage-used',
+    label: 'Storage used',
+    value: '1.39 TB',
+    deltaHighlight: '+11%',
+    delta: 'vs last month',
+    iconName: 'storage',
+    color: '#8b2e74',
+    areaColor: 'rgba(139, 46, 116, 0.14)',
+    iconBg: 'rgba(139, 46, 116, 0.10)',
+    sparkline: [0.85, 0.94, 1.02, 1.11, 1.2, 1.3, 1.39],
+  },
+  {
+    id: 'ai-drafts',
+    label: 'AI drafts this month',
+    value: '1,012',
+    deltaHighlight: '+15%',
+    delta: 'vs last month',
+    iconName: 'ai',
+    color: '#a15c07',
+    areaColor: 'rgba(161, 92, 7, 0.14)',
+    iconBg: 'rgba(161, 92, 7, 0.10)',
+    sparkline: [520, 610, 690, 760, 845, 930, 1012],
+  },
+];
+
+export const DOCUMENTS_CHART_DATA: Record<ChartRange, DocumentsSeriesData> = {
+  '12m': {
+    labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+    created: [820, 960, 1100, 1220, 1380, 1510, 1690, 1850, 2040, 2310, 2490, 2720],
+    aiGenerated: [120, 165, 210, 260, 320, 390, 460, 540, 630, 740, 860, 1012],
+  },
+  '90d': {
+    labels: ['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7', 'W8', 'W9', 'W10', 'W11', 'W12'],
+    created: [480, 510, 540, 560, 595, 620, 645, 680, 710, 745, 790, 830],
+    aiGenerated: [150, 165, 178, 192, 210, 224, 240, 258, 275, 290, 315, 340],
+  },
+  '30d': {
+    labels: ['D1', 'D4', 'D7', 'D10', 'D13', 'D16', 'D19', 'D22', 'D25', 'D28', 'D30'],
+    created: [72, 84, 91, 98, 105, 112, 118, 124, 132, 141, 148],
+    aiGenerated: [24, 28, 31, 35, 38, 42, 46, 49, 53, 58, 62],
+  },
+};
+
+export const TENANTS_BY_PLAN: PlanBreakdownItem[] = [
+  { name: 'Enterprise', count: 2, priceLabel: '2 · ₹—', color: '#3f6b2a' },
+  { name: 'Business', count: 2, priceLabel: '2 · ₹—', color: '#a15c07' },
+  { name: 'Starter', count: 1, priceLabel: '1 · Trial', color: '#7c3aed' },
+];
+
+export const TENANT_HEALTH_ROWS: TenantHealthRow[] = [
+  {
+    key: '1',
+    initials: 'EG',
+    name: 'Enggis Group',
+    domain: 'enggis.intellidocs.app',
+    plan: 'Enterprise',
+    users: 48,
+    storageUsedGb: 612,
+    storageTotalGb: 1000,
+    lastActivity: '2 min ago',
+    status: 'Active',
+  },
+  {
+    key: '2',
+    initials: 'KP',
+    name: 'Kaveri Process Systems',
+    domain: 'kaveri.intellidocs.app',
+    plan: 'Business',
+    users: 22,
+    storageUsedGb: 248,
+    storageTotalGb: 1000,
+    lastActivity: '1 h ago',
+    status: 'Active',
+  },
+  {
+    key: '3',
+    initials: 'OP',
+    name: 'Orion Pharma Engineering',
+    domain: 'orion.intellidocs.app',
+    plan: 'Enterprise',
+    users: 35,
+    storageUsedGb: 470,
+    storageTotalGb: 2000,
+    lastActivity: '12 min ago',
+    status: 'Active',
+  },
+  {
+    key: '4',
+    initials: 'DP',
+    name: 'Deccan Power Utilities',
+    domain: 'deccan.intellidocs.app',
+    plan: 'Business',
+    users: 14,
+    storageUsedGb: 96,
+    storageTotalGb: 1000,
+    lastActivity: '3 h ago',
+    status: 'Active',
+  },
+  {
+    key: '5',
+    initials: 'CM',
+    name: 'Coastline Marine Controls',
+    domain: 'coastline.intellidocs.app',
+    plan: 'Starter',
+    users: 6,
+    storageUsedGb: 18,
+    storageTotalGb: 100,
+    lastActivity: '1 d ago',
+    status: 'Trial',
+  },
+];
+
+export const PLATFORM_EVENTS: PlatformEventItem[] = [
+  {
+    id: '1',
+    title: 'Coastline Marine Controls started a 14-day trial',
+    timeAgo: '1 d ago',
+    tone: 'success',
+    iconName: 'building',
+  },
+  {
+    id: '2',
+    title: 'Org Admin invited for Deccan Power Utilities',
+    timeAgo: '3 h ago',
+    tone: 'ai',
+    iconName: 'user',
+  },
+  {
+    id: '3',
+    title: 'Kaveri Process Systems reached 80% of AI draft quota',
+    timeAgo: '5 h ago',
+    tone: 'warning',
+    iconName: 'alert',
+  },
+  {
+    id: '4',
+    title: 'Orion Pharma upgraded storage to 2 TB',
+    timeAgo: '2 d ago',
+    tone: 'warning',
+    iconName: 'storage',
+  },
+  {
+    id: '5',
+    title: 'SSO enforced for Enggis Group',
+    timeAgo: '4 d ago',
+    tone: 'success',
+    iconName: 'shield',
+  },
+];
+
+export const ONBOARDING_ITEMS: OnboardingItem[] = [
+  {
+    id: '1',
+    name: 'Deccan Power Utilities',
+    status: 'Onboarding',
+    completedSteps: 3,
+    totalSteps: 5,
+    note: '3 of 5 steps · Waiting for Org Admin to accept invite',
+  },
+];
