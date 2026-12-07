@@ -106,7 +106,7 @@ const icon = (
   React.createElement(Component, { size: ICON_SIZE, strokeWidth: 1.8 });
 
 // ============================================================================
-// 1. SUPER ADMIN (Platform Owner)
+// 1. SUPER ADMIN (Platform Owner - All Modules)
 // ============================================================================
 export const superAdminMenuSections: MenuSection[] = [
   {
@@ -116,6 +116,16 @@ export const superAdminMenuSections: MenuSection[] = [
         key: '/super-admin/dashboard',
         label: 'Dashboard',
         icon: icon(LayoutDashboard),
+      },
+      {
+        key: '/dashboard',
+        label: 'Dept dashboard',
+        icon: icon(LayoutDashboard),
+      },
+      {
+        key: '/my-work',
+        label: 'My work',
+        icon: icon(ListTodo),
       },
     ],
   },
@@ -135,6 +145,161 @@ export const superAdminMenuSections: MenuSection[] = [
     ],
   },
   {
+    title: 'Organisation',
+    items: [
+      {
+        key: '/org-admin/dashboard',
+        label: 'Org dashboard',
+        icon: icon(LayoutDashboard),
+      },
+      {
+        key: '/org-admin/departments',
+        label: 'Departments',
+        icon: icon(Network),
+      },
+      {
+        key: '/org-admin/users',
+        label: 'Users',
+        icon: icon(Users),
+      },
+      {
+        key: '/org-admin/roles',
+        label: 'Roles & permissions',
+        icon: icon(ShieldCheck),
+      },
+    ],
+  },
+  {
+    title: 'Configuration',
+    items: [
+      {
+        key: '/org-admin/workflows',
+        label: 'Handoff workflows',
+        icon: icon(Workflow),
+      },
+      {
+        key: '/org-admin/templates',
+        label: 'AI templates',
+        icon: icon(LayoutTemplate),
+      },
+      {
+        key: '/org-admin/numbering',
+        label: 'Document numbering',
+        icon: icon(Hash),
+      },
+      {
+        key: '/org-admin/clients',
+        label: 'Clients',
+        icon: icon(Handshake),
+      },
+    ],
+  },
+  {
+    title: 'Work',
+    items: [
+      {
+        key: '/projects',
+        label: 'Projects',
+        icon: icon(FolderKanban),
+      },
+      {
+        key: '/handoffs',
+        label: 'Handoff inbox',
+        icon: icon(Inbox),
+      },
+      {
+        key: '/my-files',
+        label: 'My files',
+        icon: icon(Files),
+      },
+      {
+        key: '/team',
+        label: 'My team',
+        icon: icon(Users),
+      },
+    ],
+  },
+  {
+    title: 'Documents & Review',
+    items: [
+      {
+        key: '/ai-studio',
+        label: 'AI Doc Studio',
+        icon: icon(Sparkles),
+      },
+      {
+        key: '/transmittals',
+        label: 'Client transmittals',
+        icon: icon(Send),
+      },
+      {
+        key: '/vault',
+        label: 'Technical vault',
+        icon: icon(Archive),
+      },
+      {
+        key: '/reviews',
+        label: 'Review queue',
+        icon: icon(ClipboardCheck),
+      },
+      {
+        key: '/reviews/approved',
+        label: 'Approved documents',
+        icon: icon(BadgeCheck),
+      },
+    ],
+  },
+  {
+    title: 'Client Portal',
+    items: [
+      {
+        key: '/portal',
+        label: 'Portal home',
+        icon: icon(House),
+      },
+      {
+        key: '/portal/review',
+        label: 'Documents for review',
+        icon: icon(FileCheck),
+      },
+      {
+        key: '/portal/approved',
+        label: 'Portal approved',
+        icon: icon(BadgeCheck),
+      },
+      {
+        key: '/portal/transmittals',
+        label: 'Transmittal history',
+        icon: icon(Send),
+      },
+      {
+        key: '/portal/messages',
+        label: 'Comments & messages',
+        icon: icon(MessageSquare),
+      },
+    ],
+  },
+  {
+    title: 'Governance & Reports',
+    items: [
+      {
+        key: '/audit',
+        label: 'Audit log',
+        icon: icon(History),
+      },
+      {
+        key: '/org-admin/reports',
+        label: 'Org reports',
+        icon: icon(ChartColumn),
+      },
+      {
+        key: '/reports',
+        label: 'Department reports',
+        icon: icon(ChartColumn),
+      },
+    ],
+  },
+  {
     title: 'Platform',
     items: [
       {
@@ -146,6 +311,11 @@ export const superAdminMenuSections: MenuSection[] = [
         key: '/super-admin/audit',
         label: 'Platform audit',
         icon: icon(History),
+      },
+      {
+        key: '/org-admin/settings',
+        label: 'Org settings',
+        icon: icon(SlidersHorizontal),
       },
       {
         key: '/super-admin/settings',
