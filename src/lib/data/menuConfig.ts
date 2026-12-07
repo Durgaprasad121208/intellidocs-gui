@@ -132,11 +132,6 @@ export const superAdminMenuSections: MenuSection[] = [
         label: 'Companies',
         icon: icon(Factory),
       },
-      {
-        key: '/super-admin/organisations/new',
-        label: 'Onboard tenant',
-        icon: icon(Plus),
-      },
     ],
   },
   {
