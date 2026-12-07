@@ -8,7 +8,6 @@ import {
   Bell,
   ChevronDown,
   ChevronRight,
-  HelpCircle,
   LogOut,
   Menu,
   Moon,
@@ -156,16 +155,6 @@ export const Header: React.FC<HeaderProps> = ({
             ) : (
               <Moon size={18} strokeWidth={1.8} />
             )}
-          </button>
-        </Tooltip>
-
-        <Tooltip title="Help & documentation">
-          <button
-            type="button"
-            aria-label="Help & documentation"
-            className={styles.iconBtn}
-          >
-            <HelpCircle size={18} strokeWidth={1.8} />
           </button>
         </Tooltip>
 

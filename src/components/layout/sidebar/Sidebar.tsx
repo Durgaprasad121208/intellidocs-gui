@@ -3,7 +3,7 @@
 import React from 'react';
 import { Drawer, Grid, Layout, Tooltip } from 'antd';
 import { usePathname, useRouter } from 'next/navigation';
-import { FileText, X } from 'lucide-react';
+import { FileText, HelpCircle, X } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
 import type { AppDispatch, RootState } from '@/redux/store';
 import { setSidebarCollapsed } from '@/redux/slices/appSlice';
@@ -150,6 +150,32 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         ))}
       </nav>
+
+      {/* Sidebar Footer: Help & Documentation */}
+      <div className={styles.footer}>
+        {isCollapsedView ? (
+          <Tooltip title="Help & documentation" placement="right">
+            <button
+              type="button"
+              aria-label="Help & documentation"
+              className={`${styles.menuItem} ${styles.menuItemCollapsed}`}
+            >
+              <span className={styles.menuIcon}>
+                <HelpCircle size={18} strokeWidth={1.8} />
+              </span>
+            </button>
+          </Tooltip>
+        ) : (
+          <button type="button" className={styles.menuItem}>
+            <span className={styles.menuItemLeft}>
+              <span className={styles.menuIcon}>
+                <HelpCircle size={18} strokeWidth={1.8} />
+              </span>
+              <span className={styles.menuLabel}>Help &amp; documentation</span>
+            </span>
+          </button>
+        )}
+      </div>
     </div>
   );
 
