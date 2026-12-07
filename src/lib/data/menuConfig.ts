@@ -121,11 +121,6 @@ export const superAdminMenuSections: MenuSection[] = [
         label: 'Dept dashboard',
         icon: icon(LayoutDashboard),
       },
-      {
-        key: '/my-work',
-        label: 'My work',
-        icon: icon(ListTodo),
-      },
     ],
   },
   {
@@ -181,11 +176,6 @@ export const superAdminMenuSections: MenuSection[] = [
         label: 'AI templates',
         icon: icon(LayoutTemplate),
       },
-      {
-        key: '/org-admin/numbering',
-        label: 'Document numbering',
-        icon: icon(Hash),
-      },
     ],
   },
   {
@@ -220,11 +210,6 @@ export const superAdminMenuSections: MenuSection[] = [
         key: '/ai-studio',
         label: 'AI Doc Studio',
         icon: icon(Sparkles),
-      },
-      {
-        key: '/vault',
-        label: 'Technical vault',
-        icon: icon(Archive),
       },
       {
         key: '/reviews',
@@ -337,11 +322,6 @@ export const orgAdminMenuSections: MenuSection[] = [
         label: 'AI templates',
         icon: icon(LayoutTemplate),
       },
-      {
-        key: '/org-admin/numbering',
-        label: 'Document numbering',
-        icon: icon(Hash),
-      },
     ],
   },
   {
@@ -423,11 +403,6 @@ export const deptManagerMenuSections: MenuSection[] = [
         label: 'Client transmittals',
         icon: icon(Send),
       },
-      {
-        key: '/vault',
-        label: 'Technical vault',
-        icon: icon(Archive),
-      },
     ],
   },
   {
@@ -457,16 +432,6 @@ export const deptManagerMenuSections: MenuSection[] = [
 // ============================================================================
 export const engineerMenuSections: MenuSection[] = [
   {
-    title: 'Overview',
-    items: [
-      {
-        key: '/my-work',
-        label: 'My work',
-        icon: icon(ListTodo),
-      },
-    ],
-  },
-  {
     title: 'Work',
     items: [
       {
@@ -488,11 +453,6 @@ export const engineerMenuSections: MenuSection[] = [
         key: '/ai-studio',
         label: 'AI Doc Studio',
         icon: icon(Sparkles),
-      },
-      {
-        key: '/vault',
-        label: 'Technical vault',
-        icon: icon(Archive),
       },
     ],
   },

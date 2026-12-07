@@ -8,3 +8,11 @@ export interface MyFileRow {
   updatedAt: string;
   status: 'Draft' | 'In Review' | 'Approved';
 }
+
+export interface MyFileProject {
+  code: string;
+  title: string;
+  client: string;
+  department: string;
+  lastUploadedAt: string;
+}

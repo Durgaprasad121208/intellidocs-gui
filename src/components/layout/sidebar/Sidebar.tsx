@@ -40,12 +40,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const isMobile = screens.md === false;
   const menuSections = sections ?? getMenuSectionsForRole(role);
 
-  const isItemActive = (item: MenuItem): boolean => {
-    if (!pathname) return false;
-    const itemPath = item.key.split('?')[0];
-    if (pathname === '/' && itemPath.endsWith('/dashboard')) return true;
-    return pathname === itemPath || pathname.startsWith(`${itemPath}/`);
-  };
+  const activeKey = React.useMemo(() => {
+    if (!pathname) return null;
+    if (pathname === '/') return '/super-admin/dashboard';
+
+    let bestKey: string | null = null;
+    let bestLen = -1;
+
+    for (const section of menuSections) {
+      for (const item of section.items) {
+        const itemPath = item.key.split('?')[0];
+        if (pathname === itemPath || pathname.startsWith(`${itemPath}/`)) {
+          if (itemPath.length > bestLen) {
+            bestLen = itemPath.length;
+            bestKey = item.key;
+          }
+        }
+      }
+    }
+
+    return bestKey;
+  }, [pathname, menuSections]);
+
+  const isItemActive = (item: MenuItem): boolean => item.key === activeKey;
 
   const handleNavigate = (key: string) => {
     router.push(key);

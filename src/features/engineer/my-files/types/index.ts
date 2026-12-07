@@ -1,1 +1,1 @@
-export type { MyFileRow } from './myFiles.types';
+export type { MyFileProject, MyFileRow } from './myFiles.types';

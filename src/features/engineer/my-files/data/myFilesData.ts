@@ -1,4 +1,28 @@
-import type { MyFileRow } from '../types';
+import type { MyFileProject, MyFileRow } from '../types';
+
+export const MY_FILE_PROJECTS: MyFileProject[] = [
+  {
+    code: 'PRJ-2041',
+    title: 'Kaveri WTP Phase 2 · Filtration & Dosing',
+    client: 'Kaveri Municipal Water Board',
+    department: 'AUT',
+    lastUploadedAt: '2 h ago',
+  },
+  {
+    code: 'PRJ-2038',
+    title: 'Orion API Block · Batch Automation',
+    client: 'Orion Pharma',
+    department: 'SWD',
+    lastUploadedAt: '2 d ago',
+  },
+  {
+    code: 'PRJ-2050',
+    title: 'Coastal Desalination HMI Upgrade',
+    client: 'Coastline Marine Controls',
+    department: 'AUT',
+    lastUploadedAt: '4 d ago',
+  },
+];
 
 export const MY_FILES: MyFileRow[] = [
   {
@@ -39,6 +63,26 @@ export const MY_FILES: MyFileRow[] = [
     version: 'v2.0',
     size: '980 KB',
     updatedAt: '2 d ago',
+    status: 'Approved',
+  },
+  {
+    key: '5',
+    name: 'ORION-Historian-Tags.xlsx',
+    projectCode: 'PRJ-2038',
+    type: 'Schedule',
+    version: 'v1.0',
+    size: '310 KB',
+    updatedAt: '3 d ago',
+    status: 'In Review',
+  },
+  {
+    key: '6',
+    name: 'COAST-HMI-Alarm-Matrix.xlsx',
+    projectCode: 'PRJ-2050',
+    type: 'Schedule',
+    version: 'v1.2',
+    size: '540 KB',
+    updatedAt: '4 d ago',
     status: 'Approved',
   },
 ];

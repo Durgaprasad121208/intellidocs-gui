@@ -35,6 +35,23 @@ export interface ProjectDetailStage {
   color: string;
 }
 
+export interface FileVersionEntry {
+  version: string;
+  author: string;
+  authorInitials: string;
+  authorColor: string;
+  date: string;
+  summary: string;
+  lines: string[];
+}
+
+export interface DocumentVersionHistory {
+  fileKey: string;
+  fileName: string;
+  dept: string;
+  versions: FileVersionEntry[];
+}
+
 export const PROJECT_DETAIL_STAGES: ProjectDetailStage[] = [
   {
     name: 'Process Engineering',
@@ -218,5 +235,139 @@ export const PROJECT_TEAM_MEMBERS: ProjectTeamMember[] = [
     name: 'Karthik Subramanian',
     role: 'Engineer',
     dept: 'AUT',
+  },
+];
+
+export const DOCUMENT_VERSION_HISTORIES: DocumentVersionHistory[] = [
+  {
+    fileKey: '1',
+    fileName: 'KWTP-P2-PID-001 Filtration P&ID.pdf',
+    dept: 'PRC',
+    versions: [
+      {
+        version: 'v3.0',
+        author: 'Priya Nair',
+        authorInitials: 'PN',
+        authorColor: '#b42318',
+        date: '2 d ago',
+        summary: 'Added turbidity analyser AIT-104 and backwash interlock',
+        lines: [
+          'Sheet 1: Rapid Gravity Filter Inlet Header',
+          '- Inlet Valve XV-101 (DN400 Butterfly, Fail-Close)',
+          '- Differential Pressure Transmitter DPT-101 (0-2.5 bar)',
+          '+ Turbidity Analyser AIT-104 (0-10 NTU, 4-20mA HART)',
+          '+ Backwash Interlock: Trigger if AIT-104 > 2.0 NTU for 120s',
+          'Sheet 2: Air Scour & Backwash Pumps P-101A/B',
+          '- Backwash Flow Transmitter FT-103 (0-600 m3/h)',
+        ],
+      },
+      {
+        version: 'v2.0',
+        author: 'Meera Joshi',
+        authorInitials: 'MJ',
+        authorColor: '#344054',
+        date: '6 d ago',
+        summary: 'Updated flow transmitter range for backwash header',
+        lines: [
+          'Sheet 1: Rapid Gravity Filter Inlet Header',
+          '- Inlet Valve XV-101 (DN400 Butterfly, Fail-Close)',
+          '- Differential Pressure Transmitter DPT-101 (0-2.5 bar)',
+          'Sheet 2: Air Scour & Backwash Pumps P-101A/B',
+          '- Backwash Flow Transmitter FT-103 (0-600 m3/h)',
+          '- Drain Valve XV-105 (DN300 Pneumatic)',
+        ],
+      },
+      {
+        version: 'v1.0',
+        author: 'Priya Nair',
+        authorInitials: 'PN',
+        authorColor: '#b42318',
+        date: '14 d ago',
+        summary: 'Initial baseline P&ID issued for internal review',
+        lines: [
+          'Sheet 1: Rapid Gravity Filter Inlet Header',
+          '- Inlet Valve XV-101 (DN350 Butterfly, Fail-Close)',
+          '- Differential Pressure Transmitter DPT-101 (0-2.0 bar)',
+          'Sheet 2: Air Scour & Backwash Pumps P-101A/B',
+          '- Backwash Flow Transmitter FT-103 (0-500 m3/h)',
+        ],
+      },
+    ],
+  },
+  {
+    fileKey: '2',
+    fileName: 'KWTP-P2-FDS Functional Design Specification.docx',
+    dept: 'AUT',
+    versions: [
+      {
+        version: 'v1.0',
+        author: 'Sneha Kulkarni',
+        authorInitials: 'SK',
+        authorColor: '#3f6b2a',
+        date: '6 d ago',
+        summary: 'Completed Section 3 Backwash Sequence & PLC alarm matrix',
+        lines: [
+          '1. System Architecture: Siemens S7-1500 + WinCC Unified',
+          '2. Operating Modes: Auto / Semi-Auto / Manual / Maintenance',
+          '3. Filtration Backwash Sequence:',
+          '   - Step 1: Close XV-101, wait for ZSC-101',
+          '   - Step 2: Air scour BL-101 for 180s',
+          '   - Step 3: Backwash pump P-101A/B at 450 m3/h for 300s',
+          '4. Alarm & Trip Matrix: High Turbidity > 2.0 NTU',
+        ],
+      },
+      {
+        version: 'v0.2',
+        author: 'Karthik Subramanian',
+        authorInitials: 'KS',
+        authorColor: '#7c3aed',
+        date: '10 d ago',
+        summary: 'AI Doc Studio initial draft from P&ID and I/O list',
+        lines: [
+          '1. System Architecture: Siemens S7-1500 + WinCC Unified',
+          '2. Operating Modes: Auto / Manual',
+          '3. Filtration Backwash Sequence:',
+          '   - Step 1: Close XV-101',
+          '   - Step 2: Air scour BL-101 for 120s',
+          '   - Step 3: Backwash pump P-101A at 400 m3/h',
+        ],
+      },
+    ],
+  },
+  {
+    fileKey: '3',
+    fileName: 'KWTP-P2-IO-List.xlsx',
+    dept: 'EIN',
+    versions: [
+      {
+        version: 'v1.1',
+        author: 'Rohan Das',
+        authorInitials: 'RD',
+        authorColor: '#a15c07',
+        date: '2 h ago',
+        summary: 'Added 20% spare DI/DO channels and AIT-104 AI tag',
+        lines: [
+          'Total I/O Count: 412 (344 active + 68 spare)',
+          'AI-104: AIT-104 Filter Outlet Turbidity (4-20mA HART)',
+          'DI-101: XV-101 Open Limit Switch (24VDC)',
+          'DI-102: XV-101 Close Limit Switch (24VDC)',
+          'DO-101: XV-101 Open Solenoid Command',
+        ],
+      },
+      {
+        version: 'v1.0',
+        author: 'Rahul Verma',
+        authorInitials: 'RV',
+        authorColor: '#a15c07',
+        date: '4 d ago',
+        summary: 'Issued baseline I/O schedule for panel fabrication',
+        lines: [
+          'Total I/O Count: 342 (342 active + 0 spare)',
+          'DI-101: XV-101 Open Limit Switch (24VDC)',
+          'DI-102: XV-101 Close Limit Switch (24VDC)',
+          'DO-101: XV-101 Open Solenoid Command',
+        ],
+      },
+    ],
   },
 ];

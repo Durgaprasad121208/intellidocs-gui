@@ -28,6 +28,7 @@ import { CustomButton } from '@/components/ui';
 import { notify } from '@/lib/utils/notification';
 import { INITIAL_PROJECTS } from './data/projectsData';
 import {
+  DOCUMENT_VERSION_HISTORIES,
   PROJECT_DETAIL_STAGES,
   PROJECT_FILES_DATA,
   PROJECT_RECENT_ACTIVITY,
@@ -36,6 +37,11 @@ import {
   ProjectFileRow,
 } from './data/projectDetailData';
 import { PromoteProjectModal } from './components/PromoteProjectModal';
+import { VersionHistoryTab } from './components/VersionHistoryTab';
+import {
+  FileAiSplitDrawer,
+  SplitDrawerFileTarget,
+} from './components/FileAiSplitDrawer';
 import styles from './ProjectDetailPage.module.css';
 
 const FILE_ICON_MAP: Record<
@@ -88,6 +94,26 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   const router = useRouter();
   const [activeTab, setActiveTab] = useState('overview');
   const [promoteOpen, setPromoteOpen] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<SplitDrawerFileTarget | null>(
+    null
+  );
+
+  const openFileWithAi = (record: ProjectFileRow) => {
+    const history = DOCUMENT_VERSION_HISTORIES.find(
+      (d) => d.fileKey === record.key
+    );
+    setSelectedFile({
+      fileKey: record.key,
+      fileName: record.name,
+      dept: record.dept,
+      version: record.version,
+      lines: history?.versions[0]?.lines ?? [
+        `${record.name} (${record.version})`,
+        `Department: ${record.dept}`,
+        `Metadata: ${record.meta}`,
+      ],
+    });
+  };
 
   const project = useMemo(() => {
     const decoded = decodeURIComponent(projectCode);
@@ -193,6 +219,10 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
         size="small"
         scroll={{ x: 'max-content' }}
         className={styles.filesTable}
+        onRow={(record) => ({
+          onClick: () => openFileWithAi(record),
+          style: { cursor: 'pointer' },
+        })}
       />
     </section>
   );
@@ -353,23 +383,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
     {
       key: 'versions',
       label: 'Version history',
-      children: (
-        <Card className={styles.card} styles={{ body: { padding: '16px 18px' } }}>
-          <div className={styles.activityList}>
-            {PROJECT_FILES_DATA.map((f) => (
-              <div key={f.key} className={styles.activityItem}>
-                <Tag style={{ borderRadius: 9999 }}>{f.version}</Tag>
-                <div>
-                  <div className={styles.activityText}>{f.name}</div>
-                  <div className={styles.activitySub}>
-                    {f.dept} · Updated {f.lastChange}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </Card>
-      ),
+      children: <VersionHistoryTab />,
     },
     {
       key: 'ai',
@@ -568,6 +582,13 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
             `Promoted ${project.code} to ${depts.join(', ')} with ${files.length} shared files.`
           )
         }
+      />
+
+      {/* Split Document + AI Floating Drawer */}
+      <FileAiSplitDrawer
+        open={Boolean(selectedFile)}
+        file={selectedFile}
+        onClose={() => setSelectedFile(null)}
       />
     </div>
   );
