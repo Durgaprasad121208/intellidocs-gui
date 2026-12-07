@@ -140,6 +140,17 @@ export const darkThemeConfig: ThemeConfig = {
     Progress: {
       defaultColor: colorTokens.highlight,
     },
+    Message: {
+      contentBg: colorTokens.dark.bgContainer,
+      colorText: colorTokens.dark.textPrimary,
+      borderRadiusLG: 6,
+    },
+    Notification: {
+      colorBgElevated: colorTokens.dark.bgContainer,
+      colorTextHeading: colorTokens.dark.textHeading,
+      colorText: colorTokens.dark.textPrimary,
+      borderRadiusLG: 6,
+    },
   },
 };
 
@@ -211,6 +222,17 @@ export const lightThemeConfig: ThemeConfig = {
     },
     Progress: {
       defaultColor: colorTokens.highlight,
+    },
+    Message: {
+      contentBg: colorTokens.light.bgContainer,
+      colorText: colorTokens.light.textHeading,
+      borderRadiusLG: 6,
+    },
+    Notification: {
+      colorBgElevated: colorTokens.light.bgContainer,
+      colorTextHeading: colorTokens.light.textHeading,
+      colorText: colorTokens.light.textPrimary,
+      borderRadiusLG: 6,
     },
   },
 };

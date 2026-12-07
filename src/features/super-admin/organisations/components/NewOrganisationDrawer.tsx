@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Col, Form, Input, InputNumber, Row, Select, Switch } from 'antd';
+import { Col, Form, Input, InputNumber, Row, Select, Space, Switch } from 'antd';
 import { CustomButton, FloatingDrawer } from '@/components/ui';
 import type { NewOrganisationFormValues } from '../types';
 
@@ -68,12 +68,17 @@ export const NewOrganisationDrawer: React.FC<NewOrganisationDrawerProps> = ({
           <Input placeholder="e.g. Apex Engineering Group" />
         </Form.Item>
 
-        <Form.Item
-          label="Subdomain"
-          name="domain"
-          rules={[{ required: true, message: 'Please enter a subdomain' }]}
-        >
-          <Input placeholder="apex" addonAfter=".intellidocs.app" />
+        <Form.Item label="Subdomain" required>
+          <Space.Compact style={{ width: '100%' }}>
+            <Form.Item
+              name="domain"
+              noStyle
+              rules={[{ required: true, message: 'Please enter a subdomain' }]}
+            >
+              <Input placeholder="apex" />
+            </Form.Item>
+            <Space.Addon>.intellidocs.app</Space.Addon>
+          </Space.Compact>
         </Form.Item>
 
         <Row gutter={12}>
