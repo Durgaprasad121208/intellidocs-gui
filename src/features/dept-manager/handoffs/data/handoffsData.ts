@@ -1,0 +1,40 @@
+import type { HandoffItem } from '../types';
+
+export const INITIAL_HANDOFFS: HandoffItem[] = [
+  {
+    id: '1',
+    projectCode: 'PRJ-2045',
+    projectTitle: 'Deccan 132kV Substation SCADA',
+    fromDept: 'EIN',
+    toDept: 'AUT',
+    fromUser: 'Rahul Verma',
+    timeAgo: '5 h ago',
+    note: 'SLD draft ready. Need RTU and gateway scoping from Automation.',
+    filesCount: 4,
+    status: 'Pending',
+  },
+  {
+    id: '2',
+    projectCode: 'PRJ-2041',
+    projectTitle: 'Kaveri WTP Phase 2 · Filtration & Dosing',
+    fromDept: 'PRC',
+    toDept: 'AUT',
+    fromUser: 'Priya Nair',
+    timeAgo: '3 d ago',
+    note: 'P&IDs approved at Rev C. Please start control philosophy.',
+    filesCount: 6,
+    status: 'Accepted',
+  },
+  {
+    id: '3',
+    projectCode: 'PRJ-2038',
+    projectTitle: 'Orion API Block · Batch Automation',
+    fromDept: 'AUT',
+    toDept: 'SWD',
+    fromUser: 'Sneha Kulkarni',
+    timeAgo: '4 d ago',
+    note: 'FDS v1.0 and PLC base project ready for historian integration.',
+    filesCount: 3,
+    status: 'Accepted',
+  },
+];
