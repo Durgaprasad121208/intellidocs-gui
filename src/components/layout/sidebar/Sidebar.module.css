@@ -60,9 +60,9 @@
   position: relative;
   width: 34px;
   height: 34px;
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   background-color: var(--color-primary);
-  color: #ffffff;
+  color: var(--color-white);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -75,7 +75,7 @@
   right: 6px;
   width: 6px;
   height: 6px;
-  border-radius: 9999px;
+  border-radius: var(--radius-full);
   background-color: var(--color-highlight);
 }
 
@@ -89,14 +89,14 @@
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-semibold);
   color: var(--sidebar-logo-title);
-  line-height: 1.2;
+  line-height: var(--line-height-tight);
   white-space: nowrap;
 }
 
 .brandSubtitle {
   font-size: var(--font-size-sm);
   color: var(--sidebar-logo-subtitle);
-  line-height: 1.2;
+  line-height: var(--line-height-tight);
   white-space: nowrap;
 }
 

@@ -1,0 +1,99 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-weight: var(--font-weight-medium) !important;
+  border-radius: var(--radius-md) !important;
+  transition: background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    box-shadow var(--transition-fast) !important;
+}
+
+.fullWidth {
+  width: 100%;
+}
+
+/* Primary: #3F6B2A (white text), hover #355B23 */
+.primary {
+  background-color: var(--color-primary) !important;
+  border-color: var(--color-primary) !important;
+  color: var(--color-white) !important;
+}
+
+.primary:hover:not(:disabled),
+.primary:focus-visible:not(:disabled) {
+  background-color: var(--color-primary-hover) !important;
+  border-color: var(--color-primary-hover) !important;
+  color: var(--color-white) !important;
+}
+
+/* Default: white #FFFFFF, border #E5DFD0 */
+.default {
+  background-color: var(--btn-default-bg) !important;
+  border-color: var(--btn-default-border) !important;
+  color: var(--text-primary) !important;
+}
+
+.default:hover:not(:disabled),
+.default:focus-visible:not(:disabled) {
+  background-color: var(--bg-soft) !important;
+  border-color: var(--color-primary) !important;
+  color: var(--text-heading) !important;
+}
+
+/* AI: #7C3AED (white text), hover #6D28D9 */
+.ai {
+  background-color: var(--color-ai) !important;
+  border-color: var(--color-ai) !important;
+  color: var(--color-ai-text) !important;
+}
+
+.ai:hover:not(:disabled),
+.ai:focus-visible:not(:disabled) {
+  background-color: var(--color-ai-hover) !important;
+  border-color: var(--color-ai-hover) !important;
+  color: var(--color-ai-text) !important;
+}
+
+/* Outline AI: text #7C3AED, border #7C3AED at 35%, background #7C3AED at 6% */
+.aiOutline {
+  color: var(--color-ai-outline-text) !important;
+  border-color: var(--color-ai-outline-border) !important;
+  background-color: var(--color-ai-outline-bg) !important;
+}
+
+.aiOutline:hover:not(:disabled),
+.aiOutline:focus-visible:not(:disabled) {
+  color: var(--color-ai-hover) !important;
+  border-color: var(--color-ai) !important;
+  background-color: rgba(124, 58, 237, 0.12) !important;
+}
+
+/* Danger: #B42318 */
+.danger {
+  background-color: var(--color-error) !important;
+  border-color: var(--color-error) !important;
+  color: var(--color-white) !important;
+}
+
+.danger:hover:not(:disabled),
+.danger:focus-visible:not(:disabled) {
+  opacity: 0.9;
+  color: var(--color-white) !important;
+}
+
+/* Ghost */
+.ghost {
+  background-color: transparent !important;
+  border-color: transparent !important;
+  color: var(--text-primary) !important;
+  box-shadow: none !important;
+}
+
+.ghost:hover:not(:disabled),
+.ghost:focus-visible:not(:disabled) {
+  background-color: var(--bg-soft) !important;
+  color: var(--text-heading) !important;
+}
