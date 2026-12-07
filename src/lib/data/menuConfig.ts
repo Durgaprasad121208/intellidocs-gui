@@ -34,7 +34,6 @@ import {
   DEPT_MANAGER,
   ENGINEER,
   REVIEWER,
-  CLIENT_VIEWER,
   Role,
 } from './role';
 
@@ -187,11 +186,6 @@ export const superAdminMenuSections: MenuSection[] = [
         label: 'Document numbering',
         icon: icon(Hash),
       },
-      {
-        key: '/org-admin/clients',
-        label: 'Clients',
-        icon: icon(Handshake),
-      },
     ],
   },
   {
@@ -228,11 +222,6 @@ export const superAdminMenuSections: MenuSection[] = [
         icon: icon(Sparkles),
       },
       {
-        key: '/transmittals',
-        label: 'Client transmittals',
-        icon: icon(Send),
-      },
-      {
         key: '/vault',
         label: 'Technical vault',
         icon: icon(Archive),
@@ -246,36 +235,6 @@ export const superAdminMenuSections: MenuSection[] = [
         key: '/reviews/approved',
         label: 'Approved documents',
         icon: icon(BadgeCheck),
-      },
-    ],
-  },
-  {
-    title: 'Client Portal',
-    items: [
-      {
-        key: '/portal',
-        label: 'Portal home',
-        icon: icon(House),
-      },
-      {
-        key: '/portal/review',
-        label: 'Documents for review',
-        icon: icon(FileCheck),
-      },
-      {
-        key: '/portal/approved',
-        label: 'Portal approved',
-        icon: icon(BadgeCheck),
-      },
-      {
-        key: '/portal/transmittals',
-        label: 'Transmittal history',
-        icon: icon(Send),
-      },
-      {
-        key: '/portal/messages',
-        label: 'Comments & messages',
-        icon: icon(MessageSquare),
       },
     ],
   },
@@ -382,11 +341,6 @@ export const orgAdminMenuSections: MenuSection[] = [
         key: '/org-admin/numbering',
         label: 'Document numbering',
         icon: icon(Hash),
-      },
-      {
-        key: '/org-admin/clients',
-        label: 'Clients',
-        icon: icon(Handshake),
       },
     ],
   },
@@ -610,59 +564,12 @@ export const reviewerMenuSections: MenuSection[] = [
   },
 ];
 
-// ============================================================================
-// 6. CLIENT VIEWER (External Client Portal)
-// ============================================================================
-export const clientViewerMenuSections: MenuSection[] = [
-  {
-    title: 'Overview',
-    items: [
-      {
-        key: '/portal',
-        label: 'Home',
-        icon: icon(House),
-      },
-    ],
-  },
-  {
-    title: 'Documents',
-    items: [
-      {
-        key: '/portal/review',
-        label: 'Documents for review',
-        icon: icon(FileCheck),
-      },
-      {
-        key: '/portal/approved',
-        label: 'Approved documents',
-        icon: icon(BadgeCheck),
-      },
-      {
-        key: '/portal/transmittals',
-        label: 'Transmittal history',
-        icon: icon(Send),
-      },
-    ],
-  },
-  {
-    title: 'Account',
-    items: [
-      {
-        key: '/portal/messages',
-        label: 'Comments & messages',
-        icon: icon(MessageSquare),
-      },
-    ],
-  },
-];
-
 const ROLE_MENU_MAP: Record<string, MenuSection[]> = {
   [SUPER_ADMIN]: superAdminMenuSections,
   [ORG_ADMIN]: orgAdminMenuSections,
   [DEPT_MANAGER]: deptManagerMenuSections,
   [ENGINEER]: engineerMenuSections,
   [REVIEWER]: reviewerMenuSections,
-  [CLIENT_VIEWER]: clientViewerMenuSections,
 };
 
 /**
