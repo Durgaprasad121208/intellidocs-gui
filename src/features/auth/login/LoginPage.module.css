@@ -316,29 +316,32 @@
   .wrapper {
     grid-template-columns: 1fr;
     grid-template-rows: auto 1fr;
+    background-color: var(--bg-header);
   }
 
   .leftPanel {
     display: flex;
-    padding: 12px 16px;
-    gap: 8px;
+    padding: 16px 20px 18px;
+    gap: 10px;
     height: auto;
   }
 
   .brandSubtitle {
-    display: none;
+    display: block;
+    font-size: var(--font-size-2xs);
   }
 
   .diagramWrap {
-    max-width: 170px;
-    height: 120px;
+    max-width: 240px;
+    height: 175px;
   }
 
   .heroTitle {
-    font-size: 13px;
-    line-height: 1.3;
-    margin: 0;
+    font-size: 14px;
+    line-height: 1.35;
+    margin: 0 auto;
     text-align: center;
+    max-width: 340px;
   }
 
   .featureGrid {
@@ -346,8 +349,9 @@
   }
 
   .rightPanel {
-    padding: 14px 20px;
-    align-items: center;
+    padding: 22px 20px 16px;
+    align-items: flex-start;
+    justify-content: center;
   }
 
   .mobileBrand {
@@ -355,18 +359,18 @@
   }
 
   .secureBadge {
-    margin-bottom: 6px;
+    margin-bottom: 8px;
   }
 
   .welcomeTitle {
-    font-size: var(--font-size-xl);
+    font-size: var(--font-size-2xl);
   }
 
   .welcomeSub {
-    margin: 2px 0 10px;
+    margin: 4px 0 14px;
   }
 
   .loginForm :global(.ant-form-item) {
-    margin-bottom: 8px;
+    margin-bottom: 10px;
   }
 }
