@@ -143,11 +143,6 @@ export const superAdminMenuSections: MenuSection[] = [
         icon: icon(CreditCard),
       },
       {
-        key: '/super-admin/ai-usage',
-        label: 'AI usage & models',
-        icon: icon(Sparkles),
-      },
-      {
         key: '/super-admin/audit',
         label: 'Platform audit',
         icon: icon(History),
