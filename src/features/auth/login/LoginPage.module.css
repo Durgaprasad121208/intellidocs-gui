@@ -1,0 +1,339 @@
+.wrapper {
+  height: 100dvh;
+  width: 100vw;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background-color: var(--bg-header);
+}
+
+/* Left Showcase Panel */
+.leftPanel {
+  background-color: var(--sidebar-bg);
+  color: var(--color-white);
+  padding: 24px 36px 32px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  overflow: hidden;
+  background-image: radial-gradient(
+      rgba(163, 199, 106, 0.06) 1px,
+      transparent 1px
+    ),
+    linear-gradient(to right, rgba(45, 58, 41, 0.25) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(45, 58, 41, 0.25) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brandLogo {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-primary);
+  color: var(--color-white);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.brandDot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background-color: var(--color-highlight);
+}
+
+.brandTitle {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-white);
+  line-height: var(--line-height-tight);
+}
+
+.brandSubtitle {
+  font-size: var(--font-size-xs);
+  color: var(--sidebar-section-title);
+  margin-top: 2px;
+}
+
+/* Orbital Diagram */
+.diagramWrap {
+  position: relative;
+  width: 100%;
+  max-width: 500px;
+  height: 340px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.orbitSvg {
+  width: 100%;
+  height: 100%;
+}
+
+/* Left Bottom Copy */
+.heroTitle {
+  font-size: clamp(16px, 1.55vw, 20px);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-white);
+  line-height: 1.35;
+  margin: -12px 0 14px;
+  max-width: 100%;
+}
+
+.featureGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--sidebar-border);
+}
+
+.featureItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.featureIcon {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  background-color: var(--sidebar-card-bg);
+  border: 1px solid var(--sidebar-border);
+  color: var(--color-highlight);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.featureTitle {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-white);
+  line-height: var(--line-height-tight);
+}
+
+.featureDesc {
+  font-size: var(--font-size-xs);
+  color: var(--sidebar-section-title);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+/* Right Sign-In Panel */
+.rightPanel {
+  background-color: var(--bg-header);
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 32px;
+  overflow: hidden;
+}
+
+.formCard {
+  width: 100%;
+  max-width: 390px;
+  display: flex;
+  flex-direction: column;
+}
+
+.mobileBrand {
+  display: none;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.secureBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  background-color: rgba(63, 107, 42, 0.1);
+  color: var(--color-primary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  width: fit-content;
+  margin-bottom: 10px;
+}
+
+.welcomeTitle {
+  font-size: var(--font-size-3xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--text-heading);
+  margin: 0;
+  line-height: var(--line-height-tight);
+}
+
+.welcomeSub {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  margin: 4px 0 14px;
+}
+
+.loginForm :global(.ant-form-item) {
+  margin-bottom: 12px;
+}
+
+.loginForm :global(.ant-form-item-label) {
+  padding-bottom: 3px !important;
+}
+
+.loginForm :global(.ant-form-item-label > label) {
+  width: 100%;
+}
+
+.passwordHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.backToLogin {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin-bottom: 12px;
+  cursor: pointer;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--text-secondary);
+}
+
+.backToLogin:hover {
+  color: var(--color-primary);
+}
+
+.otpWrap {
+  display: flex;
+  justify-content: center;
+  margin: 4px 0 8px;
+}
+
+.resendRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  margin-bottom: 12px;
+}
+
+.forgotLink {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-primary);
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.dividerRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.dividerLine {
+  flex: 1;
+  height: 1px;
+  background-color: var(--border-color-light);
+}
+
+.ssoGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.mfaNotice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-soft);
+  border: 1px solid var(--border-color-light);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.footerNote {
+  margin-top: 12px;
+  text-align: center;
+  font-size: var(--font-size-2xs);
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+/* Tablet Responsiveness */
+@media (max-width: 1024px) {
+  .leftPanel {
+    padding: 20px 24px;
+  }
+
+  .diagramWrap {
+    max-width: 290px;
+    height: 210px;
+  }
+
+  .featureGrid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}
+
+/* Mobile Responsiveness (single screen, zero scroll) */
+@media (max-width: 767px) {
+  .wrapper {
+    grid-template-columns: 1fr;
+  }
+
+  .leftPanel {
+    display: none;
+  }
+
+  .rightPanel {
+    padding: 16px 20px;
+  }
+
+  .mobileBrand {
+    display: flex;
+  }
+
+  .welcomeTitle {
+    font-size: var(--font-size-2xl);
+  }
+
+  .mfaNotice {
+    display: none;
+  }
+}

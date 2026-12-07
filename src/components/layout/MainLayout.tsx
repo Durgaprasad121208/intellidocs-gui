@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Layout } from 'antd';
+import { usePathname } from 'next/navigation';
 import { Sidebar } from './sidebar/Sidebar';
 import { Header } from './header/Header';
 import { SUPER_ADMIN } from '@/lib/data/role';
@@ -18,7 +19,12 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   children,
   role = SUPER_ADMIN,
 }) => {
+  const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  if (pathname === '/login') {
+    return <>{children}</>;
+  }
 
   return (
     <Layout className={styles.mainLayout} hasSider>
