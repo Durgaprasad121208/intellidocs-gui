@@ -1,106 +1,337 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
-import { Card, Checkbox, Form, Input, Select, Table, Tag } from 'antd';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Card,
+  Checkbox,
+  Empty,
+  Form,
+  Input,
+  Pagination,
+  Popconfirm,
+  Select,
+  Spin,
+  Table,
+  Tooltip,
+} from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
-  Archive,
   ArrowLeftRight,
+  Building2,
   Check,
   FileText,
   FolderKanban,
   GitCompare,
   History,
+  Pencil,
   Plus,
-  Send,
+  RefreshCw,
+  Search,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Users,
 } from 'lucide-react';
 import { CustomButton, FloatingDrawer } from '@/components/ui';
+import { companyService, roleService, type CompanyResponse } from '@/lib/api';
 import { notify } from '@/lib/utils/notification';
-import { INITIAL_ROLES } from './data/rolesData';
 import type {
   ModulePermissionRow,
-  NewRoleFormValues,
   PermissionAction,
-  RoleDefinition,
+  RoleFormValues,
+  RoleItem,
 } from './types';
 import styles from './RolesPage.module.css';
 
 const MODULE_ICONS: Record<ModulePermissionRow['iconName'], React.ReactNode> = {
-  projects: <FolderKanban size={15} strokeWidth={1.8} color="var(--text-secondary)" />,
-  documents: <FileText size={15} strokeWidth={1.8} color="var(--text-secondary)" />,
+  projects: (
+    <FolderKanban size={15} strokeWidth={1.8} color="var(--text-secondary)" />
+  ),
+  documents: (
+    <FileText size={15} strokeWidth={1.8} color="var(--text-secondary)" />
+  ),
   ai: <Sparkles size={15} strokeWidth={1.8} color="var(--text-secondary)" />,
-  handoffs: <ArrowLeftRight size={15} strokeWidth={1.8} color="var(--text-secondary)" />,
-  transmittals: <Send size={15} strokeWidth={1.8} color="var(--text-secondary)" />,
-  vault: <Archive size={15} strokeWidth={1.8} color="var(--text-secondary)" />,
+  handoffs: (
+    <ArrowLeftRight size={15} strokeWidth={1.8} color="var(--text-secondary)" />
+  ),
   users: <Users size={15} strokeWidth={1.8} color="var(--text-secondary)" />,
   audit: <History size={15} strokeWidth={1.8} color="var(--text-secondary)" />,
 };
 
+const DEFAULT_MODULE_PERMISSIONS: ModulePermissionRow[] = [
+  {
+    key: 'projects',
+    module: 'Projects',
+    iconName: 'projects',
+    view: true,
+    create: true,
+    edit: true,
+    delete: false,
+    approve: true,
+  },
+  {
+    key: 'documents',
+    module: 'Documents',
+    iconName: 'documents',
+    view: true,
+    create: true,
+    edit: true,
+    delete: false,
+    approve: true,
+  },
+  {
+    key: 'ai',
+    module: 'AI Doc Studio',
+    iconName: 'ai',
+    view: true,
+    create: true,
+    edit: true,
+    delete: false,
+    approve: false,
+  },
+  {
+    key: 'handoffs',
+    module: 'Handoffs',
+    iconName: 'handoffs',
+    view: true,
+    create: true,
+    edit: false,
+    delete: false,
+    approve: true,
+  },
+  {
+    key: 'users',
+    module: 'Users & Roles',
+    iconName: 'users',
+    view: true,
+    create: false,
+    edit: false,
+    delete: false,
+    approve: false,
+  },
+  {
+    key: 'audit',
+    module: 'Audit Log',
+    iconName: 'audit',
+    view: true,
+    create: false,
+    edit: false,
+    delete: false,
+    approve: false,
+  },
+];
+
+function cloneDefaultPermissions(): ModulePermissionRow[] {
+  return DEFAULT_MODULE_PERMISSIONS.map((row) => ({ ...row }));
+}
+
 export const RolesPage: React.FC = () => {
-  const [roles, setRoles] = useState<RoleDefinition[]>(INITIAL_ROLES);
-  const [savedRoles, setSavedRoles] = useState<RoleDefinition[]>(INITIAL_ROLES);
-  const [selectedKey, setSelectedKey] = useState<string>('dept-manager');
+  const [roles, setRoles] = useState<RoleItem[]>([]);
+  const [companies, setCompanies] = useState<CompanyResponse[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+
+  const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null);
+  const [permissionsByRole, setPermissionsByRole] = useState<
+    Record<string, ModulePermissionRow[]>
+  >({});
+  const [savedPermissionsByRole, setSavedPermissionsByRole] = useState<
+    Record<string, ModulePermissionRow[]>
+  >({});
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [companyFilter, setCompanyFilter] = useState<string>('All');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [totalElements, setTotalElements] = useState(0);
+
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [form] = Form.useForm<NewRoleFormValues>();
+  const [editingRole, setEditingRole] = useState<RoleItem | null>(null);
+  const [form] = Form.useForm<RoleFormValues>();
 
   const activeRole = useMemo(
-    () => roles.find((r) => r.key === selectedKey) ?? roles[0],
-    [roles, selectedKey]
+    () => roles.find((r) => r.id === selectedRoleId) ?? roles[0] ?? null,
+    [roles, selectedRoleId]
   );
+
+  const activePermissions = useMemo(() => {
+    if (!activeRole) return DEFAULT_MODULE_PERMISSIONS;
+    return permissionsByRole[activeRole.id] ?? DEFAULT_MODULE_PERMISSIONS;
+  }, [activeRole, permissionsByRole]);
+
+  const fetchRoles = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = {
+        page: currentPage - 1,
+        size: pageSize,
+        search: searchQuery.trim() || undefined,
+      };
+      const res =
+        companyFilter !== 'All'
+          ? await roleService.getByCompany(companyFilter, params)
+          : await roleService.getAll(params);
+      const pageData = res?.data;
+      const list = Array.isArray(pageData?.content) ? pageData.content : [];
+      setRoles(list);
+      setTotalElements(pageData?.totalElements ?? 0);
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : 'Failed to load roles');
+    } finally {
+      setLoading(false);
+    }
+  }, [companyFilter, currentPage, pageSize, searchQuery]);
+
+  useEffect(() => {
+    let active = true;
+    companyService
+      .getAll()
+      .then((res) => {
+        if (!active) return;
+        setCompanies(Array.isArray(res?.data) ? res.data : []);
+      })
+      .catch(() => {
+        // Non-blocking for initial roles load
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const params = {
+      page: currentPage - 1,
+      size: pageSize,
+      search: searchQuery.trim() || undefined,
+    };
+
+    const request =
+      companyFilter !== 'All'
+        ? roleService.getByCompany(companyFilter, params)
+        : roleService.getAll(params);
+
+    request
+      .then((res) => {
+        if (!active) return;
+        const pageData = res?.data;
+        const list = Array.isArray(pageData?.content) ? pageData.content : [];
+        setRoles(list);
+        setTotalElements(pageData?.totalElements ?? 0);
+      })
+      .catch((err) => {
+        if (!active) return;
+        notify.error(err instanceof Error ? err.message : 'Failed to load roles');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [companyFilter, currentPage, pageSize, searchQuery]);
 
   const handleTogglePermission = (
     moduleKey: string,
     action: PermissionAction,
     checked: boolean
   ) => {
-    setRoles((prev) =>
-      prev.map((role) =>
-        role.key === activeRole.key
-          ? {
-              ...role,
-              permissions: role.permissions.map((perm) =>
-                perm.key === moduleKey ? { ...perm, [action]: checked } : perm
-              ),
-            }
-          : role
-      )
-    );
+    if (!activeRole) return;
+    setPermissionsByRole((prev) => {
+      const current = prev[activeRole.id] ?? cloneDefaultPermissions();
+      return {
+        ...prev,
+        [activeRole.id]: current.map((row) =>
+          row.key === moduleKey ? { ...row, [action]: checked } : row
+        ),
+      };
+    });
   };
 
-  const handleSaveChanges = () => {
-    setSavedRoles(roles);
+  const handleSavePermissions = () => {
+    if (!activeRole) return;
+    setSavedPermissionsByRole((prev) => ({
+      ...prev,
+      [activeRole.id]: (
+        permissionsByRole[activeRole.id] ?? cloneDefaultPermissions()
+      ).map((row) => ({ ...row })),
+    }));
     notify.success(`Permissions saved for ${activeRole.name}.`);
   };
 
-  const handleDiscard = () => {
-    setRoles(savedRoles);
+  const handleDiscardPermissions = () => {
+    if (!activeRole) return;
+    setPermissionsByRole((prev) => ({
+      ...prev,
+      [activeRole.id]: (
+        savedPermissionsByRole[activeRole.id] ?? cloneDefaultPermissions()
+      ).map((row) => ({ ...row })),
+    }));
     notify.info('Reverted unsaved permission changes.');
   };
 
-  const handleCreateRole = (values: NewRoleFormValues) => {
-    const baseRole =
-      roles.find((r) => r.key === values.cloneFromRoleKey) ?? roles[2];
-    const newRole: RoleDefinition = {
-      key: `custom-${Date.now()}`,
-      name: values.name.trim(),
-      description: values.description.trim(),
-      isSystem: false,
-      usersCount: 0,
-      permissions: baseRole.permissions.map((p) => ({ ...p })),
-    };
-
-    setRoles((prev) => [...prev, newRole]);
-    setSavedRoles((prev) => [...prev, newRole]);
-    setSelectedKey(newRole.key);
+  const handleOpenCreate = () => {
+    setEditingRole(null);
     form.resetFields();
-    setDrawerOpen(false);
-    notify.success(`Custom role "${newRole.name}" created.`);
+    if (companies.length > 0) {
+      form.setFieldValue('companyId', companies[0].id);
+    }
+    setDrawerOpen(true);
   };
 
-  const columns: ColumnsType<ModulePermissionRow> = [
+  const handleOpenEdit = (role: RoleItem) => {
+    setEditingRole(role);
+    form.setFieldsValue({
+      name: role.name,
+      companyId: role.companyId,
+    });
+    setDrawerOpen(true);
+  };
+
+  const handleSaveRole = async (values: RoleFormValues) => {
+    setSubmitting(true);
+    try {
+      const payload: RoleFormValues = {
+        name: values.name.trim(),
+        companyId: values.companyId,
+      };
+      if (editingRole) {
+        await roleService.update(editingRole.id, payload);
+        notify.success(`Role "${payload.name}" updated.`);
+      } else {
+        const res = await roleService.create(payload);
+        if (res?.data?.id) {
+          setSelectedRoleId(res.data.id);
+        }
+        notify.success(`Role "${payload.name}" created.`);
+      }
+      setDrawerOpen(false);
+      setEditingRole(null);
+      form.resetFields();
+      await fetchRoles();
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : 'Failed to save role');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteRole = async (role: RoleItem) => {
+    try {
+      await roleService.remove(role.id);
+      if (selectedRoleId === role.id) {
+        setSelectedRoleId(null);
+      }
+      notify.success(`Role "${role.name}" deleted.`);
+      await fetchRoles();
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : 'Failed to delete role');
+    }
+  };
+
+  const permissionColumns: ColumnsType<ModulePermissionRow> = [
     {
       title: 'Module',
       dataIndex: 'module',
@@ -112,23 +343,24 @@ export const RolesPage: React.FC = () => {
         </div>
       ),
     },
-    ...(['view', 'create', 'edit', 'delete', 'approve'] as PermissionAction[]).map(
-      (action) => ({
-        title: action.charAt(0).toUpperCase() + action.slice(1),
-        dataIndex: action,
-        key: action,
-        align: 'center' as const,
-        width: 85,
-        render: (checked: boolean, record: ModulePermissionRow) => (
-          <Checkbox
-            checked={checked}
-            onChange={(e) =>
-              handleTogglePermission(record.key, action, e.target.checked)
-            }
-          />
-        ),
-      })
-    ),
+    ...(
+      ['view', 'create', 'edit', 'delete', 'approve'] as PermissionAction[]
+    ).map((action) => ({
+      title: action.charAt(0).toUpperCase() + action.slice(1),
+      dataIndex: action,
+      key: action,
+      align: 'center' as const,
+      width: 85,
+      render: (checked: boolean, record: ModulePermissionRow) => (
+        <Checkbox
+          checked={checked}
+          disabled={!activeRole}
+          onChange={(e) =>
+            handleTogglePermission(record.key, action, e.target.checked)
+          }
+        />
+      ),
+    })),
   ];
 
   return (
@@ -138,11 +370,19 @@ export const RolesPage: React.FC = () => {
         <div>
           <h1 className={styles.pageTitle}>Roles &amp; permissions</h1>
           <p className={styles.pageSubtitle}>
-            Fine-grained access by module. Every change is written to the audit log.
+            Manage roles from the backend and configure module permissions.
           </p>
         </div>
 
         <div className={styles.headerActions}>
+          <CustomButton
+            variant="default"
+            icon={<RefreshCw size={15} strokeWidth={1.8} />}
+            loading={loading}
+            onClick={() => void fetchRoles()}
+          >
+            Refresh
+          </CustomButton>
           <CustomButton
             variant="default"
             icon={<GitCompare size={15} strokeWidth={1.8} />}
@@ -153,77 +393,193 @@ export const RolesPage: React.FC = () => {
           <CustomButton
             variant="primary"
             icon={<Plus size={15} strokeWidth={1.8} />}
-            onClick={() => setDrawerOpen(true)}
+            onClick={handleOpenCreate}
           >
             New role
           </CustomButton>
         </div>
       </div>
 
+      {/* Filters */}
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 12,
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
+        <Input
+          allowClear
+          size="middle"
+          value={searchQuery}
+          onChange={(e) => {
+            setSearchQuery(e.target.value);
+            setCurrentPage(1);
+          }}
+          prefix={<Search size={14} strokeWidth={1.8} />}
+          placeholder="Search roles..."
+          style={{ maxWidth: 320 }}
+        />
+
+        <Select
+          size="middle"
+          value={companyFilter}
+          onChange={(value) => {
+            setCompanyFilter(value);
+            setCurrentPage(1);
+          }}
+          prefix={<Building2 size={14} strokeWidth={1.8} />}
+          style={{ minWidth: 220 }}
+          options={[
+            { label: 'All companies', value: 'All' },
+            ...companies.map((c) => ({ label: c.name, value: c.id })),
+          ]}
+        />
+      </div>
+
       {/* Split Layout */}
       <div className={styles.splitGrid}>
-        {/* Left: Roles List */}
-        <Card className={styles.card} styles={{ body: { padding: '16px' } }}>
+        {/* Left: Live Roles List */}
+        <Card
+          className={`${styles.card} ${styles.rolesCard}`}
+          styles={{
+            body: {
+              padding: '16px',
+              height: '100%',
+              display: 'flex',
+              flexDirection: 'column',
+            },
+          }}
+        >
           <div className={styles.cardHeader}>
             <h2 className={styles.cardTitle}>Roles</h2>
           </div>
 
-          <div className={styles.roleList}>
-            {roles.map((role) => {
-              const active = role.key === activeRole.key;
-              return (
-                <button
-                  key={role.key}
-                  type="button"
-                  onClick={() => setSelectedKey(role.key)}
-                  className={`${styles.roleItem} ${
-                    active ? styles.roleItemActive : ''
-                  }`}
-                >
-                  <div className={styles.roleItemLeft}>
-                    <span className={styles.roleIcon}>
-                      <ShieldCheck size={16} strokeWidth={1.8} />
-                    </span>
-                    <div>
-                      <div className={styles.roleNameRow}>
-                        <span className={styles.roleName}>{role.name}</span>
-                        {role.isSystem && (
-                          <Tag className={styles.systemTag}>System</Tag>
-                        )}
+          <div className={styles.rolesListWrap}>
+            <Spin spinning={loading}>
+              {roles.length === 0 && !loading ? (
+                <Empty description="No roles found" />
+              ) : (
+                <div className={styles.roleList}>
+                  {roles.map((role) => {
+                    const active = activeRole?.id === role.id;
+
+                    return (
+                      <div
+                        key={role.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setSelectedRoleId(role.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedRoleId(role.id);
+                          }
+                        }}
+                        className={`${styles.roleItem} ${
+                          active ? styles.roleItemActive : ''
+                        }`}
+                      >
+                        <div className={styles.roleItemLeft}>
+                          <span className={styles.roleIcon}>
+                            <ShieldCheck size={16} strokeWidth={1.8} />
+                          </span>
+                          <span className={styles.roleName}>{role.name}</span>
+                        </div>
+
+                        <div
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 2,
+                          }}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <Tooltip title="Edit role">
+                            <CustomButton
+                              size="small"
+                              variant="ghost"
+                              aria-label={`Edit ${role.name}`}
+                              icon={<Pencil size={13} strokeWidth={1.8} />}
+                              onClick={() => handleOpenEdit(role)}
+                            />
+                          </Tooltip>
+                          <Popconfirm
+                            title="Delete role"
+                            description={`Delete ${role.name}?`}
+                            okText="Delete"
+                            cancelText="Cancel"
+                            okButtonProps={{ danger: true }}
+                            onConfirm={() => void handleDeleteRole(role)}
+                          >
+                            <Tooltip title="Delete role">
+                              <CustomButton
+                                size="small"
+                                variant="ghost"
+                                aria-label={`Delete ${role.name}`}
+                                icon={<Trash2 size={13} strokeWidth={1.8} />}
+                              />
+                            </Tooltip>
+                          </Popconfirm>
+                        </div>
                       </div>
-                      <div className={styles.roleDesc}>{role.description}</div>
-                    </div>
-                  </div>
-                  <span className={styles.roleCount}>{role.usersCount}</span>
-                </button>
-              );
-            })}
+                    );
+                  })}
+                </div>
+              )}
+            </Spin>
           </div>
 
-          <button
-            type="button"
-            className={styles.createCustomBtn}
-            onClick={() => setDrawerOpen(true)}
-          >
-            <Plus size={15} strokeWidth={1.8} />
-            Create custom role
-          </button>
+          <div className={styles.rolesCardFooter}>
+            <div className={styles.rolesPagination}>
+              <Pagination
+                size="small"
+                simple
+                current={currentPage}
+                pageSize={pageSize}
+                total={totalElements}
+                onChange={(page, nextSize) => {
+                  setCurrentPage(page);
+                  setPageSize(nextSize);
+                }}
+              />
+            </div>
+
+            <button
+              type="button"
+              className={styles.createCustomBtn}
+              style={{ marginTop: 0 }}
+              onClick={handleOpenCreate}
+            >
+              <Plus size={15} strokeWidth={1.8} />
+              Create custom role
+            </button>
+          </div>
         </Card>
 
-        {/* Right: Permissions Matrix */}
+        {/* Right: Static Permissions Matrix */}
         <Card className={styles.card} styles={{ body: { padding: '16px 18px' } }}>
           <div className={styles.cardHeader}>
             <h2 className={styles.cardTitle}>
-              {activeRole.name} · module permissions
+              {activeRole
+                ? `${activeRole.name} · module permissions`
+                : 'Module permissions'}
             </h2>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <CustomButton variant="ghost" onClick={handleDiscard}>
+              <CustomButton
+                variant="ghost"
+                disabled={!activeRole}
+                onClick={handleDiscardPermissions}
+              >
                 Discard
               </CustomButton>
               <CustomButton
                 variant="primary"
                 icon={<Check size={15} strokeWidth={2} />}
-                onClick={handleSaveChanges}
+                disabled={!activeRole}
+                onClick={handleSavePermissions}
               >
                 Save changes
               </CustomButton>
@@ -231,8 +587,8 @@ export const RolesPage: React.FC = () => {
           </div>
 
           <Table<ModulePermissionRow>
-            columns={columns}
-            dataSource={activeRole.permissions}
+            columns={permissionColumns}
+            dataSource={activePermissions}
             pagination={false}
             size="small"
             scroll={{ x: 'max-content' }}
@@ -241,12 +597,13 @@ export const RolesPage: React.FC = () => {
         </Card>
       </div>
 
-      {/* Floating Create Role Drawer */}
+      {/* Floating Create / Edit Role Drawer */}
       <FloatingDrawer
-        title="New custom role"
+        title={editingRole ? 'Edit role' : 'New role'}
         open={drawerOpen}
         onClose={() => {
           form.resetFields();
+          setEditingRole(null);
           setDrawerOpen(false);
         }}
         size={420}
@@ -255,24 +612,30 @@ export const RolesPage: React.FC = () => {
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <CustomButton
               variant="default"
+              disabled={submitting}
               onClick={() => {
                 form.resetFields();
+                setEditingRole(null);
                 setDrawerOpen(false);
               }}
             >
               Cancel
             </CustomButton>
-            <CustomButton variant="primary" onClick={() => form.submit()}>
-              Create role
+            <CustomButton
+              variant="primary"
+              icon={<Check size={15} strokeWidth={2} />}
+              loading={submitting}
+              onClick={() => form.submit()}
+            >
+              {editingRole ? 'Save changes' : 'Create role'}
             </CustomButton>
           </div>
         }
       >
-        <Form<NewRoleFormValues>
+        <Form<RoleFormValues>
           form={form}
           layout="vertical"
-          onFinish={handleCreateRole}
-          initialValues={{ cloneFromRoleKey: 'engineer' }}
+          onFinish={(values) => void handleSaveRole(values)}
         >
           <Form.Item
             label="Role name"
@@ -283,16 +646,18 @@ export const RolesPage: React.FC = () => {
           </Form.Item>
 
           <Form.Item
-            label="Description"
-            name="description"
-            rules={[{ required: true, message: 'Enter short description' }]}
+            label="Company"
+            name="companyId"
+            rules={[{ required: true, message: 'Select a company' }]}
           >
-            <Input.TextArea rows={3} placeholder="Describe what this role can do..." />
-          </Form.Item>
-
-          <Form.Item label="Copy initial permissions from" name="cloneFromRoleKey">
             <Select
-              options={roles.map((r) => ({ label: r.name, value: r.key }))}
+              showSearch
+              optionFilterProp="label"
+              placeholder="Select company"
+              options={companies.map((c) => ({
+                label: c.name,
+                value: c.id,
+              }))}
             />
           </Form.Item>
         </Form>

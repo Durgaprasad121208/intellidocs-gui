@@ -65,6 +65,26 @@
   margin: 0;
 }
 
+.rolesCard {
+  height: 390px;
+  display: flex;
+  flex-direction: column;
+}
+
+.rolesCardBody {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.rolesListWrap {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
 /* Left Role List */
 .roleList {
   display: flex;
@@ -72,9 +92,23 @@
   gap: 8px;
 }
 
+.rolesCardFooter {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-color-light);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rolesPagination {
+  display: flex;
+  justify-content: center;
+}
+
 .roleItem {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
   width: 100%;
@@ -99,9 +133,10 @@
 
 .roleItemLeft {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
   min-width: 0;
+  flex: 1;
 }
 
 .roleIcon {
@@ -132,6 +167,9 @@
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-semibold);
   color: var(--text-heading);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .systemTag {

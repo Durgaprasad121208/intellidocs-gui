@@ -1,6 +1,6 @@
 export type {
-  ModulePermissionRow,
-  NewRoleFormValues,
+  RoleItem,
+  RoleFormValues,
   PermissionAction,
-  RoleDefinition,
+  ModulePermissionRow,
 } from './roles.types';
