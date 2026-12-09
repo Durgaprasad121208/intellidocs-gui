@@ -546,16 +546,6 @@ export const RolesPage: React.FC = () => {
                 }}
               />
             </div>
-
-            <button
-              type="button"
-              className={styles.createCustomBtn}
-              style={{ marginTop: 0 }}
-              onClick={handleOpenCreate}
-            >
-              <Plus size={15} strokeWidth={1.8} />
-              Create custom role
-            </button>
           </div>
         </Card>
 
