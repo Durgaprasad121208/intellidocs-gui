@@ -1,5 +1,1 @@
-export type {
-  InviteUserFormValues,
-  OrgUserItem,
-  UserStatus,
-} from './users.types';
+export type { UserItem, UserFormValues } from './users.types';

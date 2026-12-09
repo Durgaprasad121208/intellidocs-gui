@@ -1,22 +1,4 @@
-export type UserStatus = 'Active' | 'Invited' | 'Suspended';
+import type { UserRequest, UserResponse } from '@/lib/api';
 
-export interface OrgUserItem {
-  key: string;
-  initials: string;
-  avatarColor: string;
-  name: string;
-  email: string;
-  department: string;
-  role: string;
-  company: string;
-  lastActive: string;
-  status: UserStatus;
-}
-
-export interface InviteUserFormValues {
-  name: string;
-  email: string;
-  department: string;
-  role: string;
-  company: string;
-}
+export type UserItem = UserResponse;
+export type UserFormValues = UserRequest;
