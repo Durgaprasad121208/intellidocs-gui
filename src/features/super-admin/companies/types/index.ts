@@ -1,6 +1,1 @@
-export type {
-  CompanyItem,
-  CompanyModules,
-  CompanyStatus,
-  NewCompanyFormValues,
-} from './company.types';
+export type { CompanyItem, CompanyFormValues } from './company.types';

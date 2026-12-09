@@ -1,13 +1,13 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Dropdown,
+  Input,
   Pagination,
-  Progress,
-  Segmented,
+  Popconfirm,
   Select,
-  Switch,
+  Spin,
   Table,
   Tag,
   Tooltip,
@@ -18,134 +18,193 @@ import {
   Building2,
   Eye,
   MoreHorizontal,
+  Pencil,
   Plus,
-  Power,
-  Upload,
+  RefreshCw,
+  Search,
+  Trash2,
 } from 'lucide-react';
 import { CustomButton, FloatingDrawer } from '@/components/ui';
+import { companyService } from '@/lib/api';
 import { notify } from '@/lib/utils/notification';
-import { INITIAL_COMPANIES } from './data/companiesData';
-import type {
-  CompanyItem,
-  CompanyModules,
-  CompanyStatus,
-  NewCompanyFormValues,
-} from './types';
+import type { CompanyFormValues, CompanyItem } from './types';
 import { NewCompanyDrawer } from './components/NewCompanyDrawer';
 import styles from './CompaniesPage.module.css';
 
-type StatusFilter = 'All' | CompanyStatus;
+function getInitials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 'CO';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0]}${words[1][0]}`.toUpperCase();
+}
 
 export const CompaniesPage: React.FC = () => {
-  const [companies, setCompanies] = useState<CompanyItem[]>(INITIAL_COMPANIES);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('All');
-  const [orgFilter, setOrgFilter] = useState<string>('All');
+  const [companies, setCompanies] = useState<CompanyItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [industryFilter, setIndustryFilter] = useState<string>('All');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [viewingKey, setViewingKey] = useState<string | null>(null);
+  const [editingCompany, setEditingCompany] = useState<CompanyItem | null>(null);
 
-  const statusCounts = useMemo(() => {
-    return {
-      All: companies.length,
-      Active: companies.filter((c) => c.status === 'Active').length,
-      Onboarding: companies.filter((c) => c.status === 'Onboarding').length,
-      Suspended: companies.filter((c) => c.status === 'Suspended').length,
+  const [viewingCompany, setViewingCompany] = useState<CompanyItem | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsLoading, setDetailsLoading] = useState(false);
+
+  const fetchCompanies = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await companyService.getAll();
+      setCompanies(Array.isArray(response?.data) ? response.data : []);
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to load companies'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    companyService
+      .getAll()
+      .then((response) => {
+        if (!active) return;
+        setCompanies(Array.isArray(response?.data) ? response.data : []);
+      })
+      .catch((err) => {
+        if (!active) return;
+        notify.error(
+          err instanceof Error ? err.message : 'Failed to load companies'
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
     };
-  }, [companies]);
+  }, []);
 
-  const organisationOptions = useMemo(
-    () => Array.from(new Set(companies.map((c) => c.organisationName))),
+  const industryOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          companies
+            .map((c) => c.industry)
+            .filter((ind): ind is string => Boolean(ind && ind.trim()))
+        )
+      ),
     [companies]
   );
 
   const filteredCompanies = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return companies.filter((company) => {
-      if (statusFilter !== 'All' && company.status !== statusFilter) {
+      if (industryFilter !== 'All' && company.industry !== industryFilter) {
         return false;
       }
-      if (orgFilter !== 'All' && company.organisationName !== orgFilter) {
-        return false;
-      }
-      return true;
+      if (!q) return true;
+      return (
+        company.name.toLowerCase().includes(q) ||
+        company.email.toLowerCase().includes(q) ||
+        (company.registrationNumber ?? '').toLowerCase().includes(q) ||
+        (company.city ?? '').toLowerCase().includes(q)
+      );
     });
-  }, [companies, statusFilter, orgFilter]);
+  }, [companies, industryFilter, searchQuery]);
 
   const paginatedCompanies = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
     return filteredCompanies.slice(start, start + pageSize);
   }, [filteredCompanies, currentPage, pageSize]);
 
-  const viewingCompany = useMemo(
-    () => companies.find((c) => c.key === viewingKey) ?? null,
-    [companies, viewingKey]
-  );
-
-  const handleToggleModule = (
-    companyKey: string,
-    moduleKey: keyof CompanyModules,
-    enabled: boolean
-  ) => {
-    setCompanies((prev) =>
-      prev.map((company) =>
-        company.key === companyKey
-          ? {
-              ...company,
-              modules: { ...company.modules, [moduleKey]: enabled },
-            }
-          : company
-      )
-    );
+  const handleOpenCreate = () => {
+    setEditingCompany(null);
+    setDrawerOpen(true);
   };
 
-  const handleToggleStatus = (record: CompanyItem) => {
-    const nextStatus: CompanyStatus =
-      record.status === 'Suspended' ? 'Active' : 'Suspended';
-    setCompanies((prev) =>
-      prev.map((company) =>
-        company.key === record.key
-          ? { ...company, status: nextStatus }
-          : company
-      )
-    );
-    notify.success(`${record.name} is now ${nextStatus}.`);
+  const handleOpenEdit = (record: CompanyItem) => {
+    setEditingCompany(record);
+    setDrawerOpen(true);
   };
 
-  const handleCreateCompany = (values: NewCompanyFormValues) => {
-    const words = values.name.trim().split(/\s+/);
-    const initials = words
-      .slice(0, 2)
-      .map((w) => w[0]?.toUpperCase() ?? '')
-      .join('');
+  const handleViewDetails = async (record: CompanyItem) => {
+    setViewingCompany(record);
+    setDetailsOpen(true);
+    setDetailsLoading(true);
+    try {
+      const response = await companyService.getById(record.id);
+      if (response?.data) {
+        setViewingCompany(response.data);
+      }
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to load company details'
+      );
+    } finally {
+      setDetailsLoading(false);
+    }
+  };
 
-    const newCompany: CompanyItem = {
-      key: String(Date.now()),
-      initials: initials || 'CO',
-      name: values.name.trim(),
-      code: values.code.trim().toUpperCase(),
-      organisationName: values.organisationName,
-      industry: values.industry,
-      region: values.region,
-      status: 'Onboarding',
-      adminName: values.adminName.trim(),
-      adminEmail: values.adminEmail.trim(),
-      departmentsCount: 0,
-      usersCount: 1,
-      projectsCount: 0,
-      storageUsedGb: 0,
-      storageLimitGb: values.storageLimitGb,
-      modules: {
-        aiDocStudio: values.aiDocStudio,
-        clientTransmittals: values.clientTransmittals,
-        technicalVault: values.technicalVault,
-      },
-    };
+  const handleSubmitDrawer = async (values: CompanyFormValues) => {
+    setSubmitting(true);
+    try {
+      if (editingCompany) {
+        const response = await companyService.update(editingCompany.id, values);
+        const updated = response?.data;
+        if (updated) {
+          setCompanies((prev) =>
+            prev.map((c) => (c.id === editingCompany.id ? updated : c))
+          );
+          if (viewingCompany?.id === editingCompany.id) {
+            setViewingCompany(updated);
+          }
+        } else {
+          await fetchCompanies();
+        }
+        notify.success(`${values.name} updated successfully.`);
+      } else {
+        const response = await companyService.create(values);
+        const created = response?.data;
+        if (created) {
+          setCompanies((prev) => [created, ...prev]);
+        } else {
+          await fetchCompanies();
+        }
+        setCurrentPage(1);
+        notify.success(`${values.name} onboarded successfully.`);
+      }
+      setDrawerOpen(false);
+      setEditingCompany(null);
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to save company'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
-    setCompanies((prev) => [newCompany, ...prev]);
-    setCurrentPage(1);
-    notify.success(
-      `${newCompany.name} onboarded under ${newCompany.organisationName}.`
-    );
+  const handleDeleteCompany = async (record: CompanyItem) => {
+    try {
+      await companyService.remove(record.id);
+      setCompanies((prev) => prev.filter((c) => c.id !== record.id));
+      if (viewingCompany?.id === record.id) {
+        setDetailsOpen(false);
+        setViewingCompany(null);
+      }
+      notify.success(`${record.name} deleted.`);
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to delete company'
+      );
+    }
   };
 
   const columns: ColumnsType<CompanyItem> = [
@@ -155,82 +214,64 @@ export const CompaniesPage: React.FC = () => {
       key: 'name',
       render: (_, record) => (
         <div className={styles.companyCell}>
-          <span className={styles.companyAvatar}>{record.initials}</span>
+          <span className={styles.companyAvatar}>
+            {getInitials(record.name)}
+          </span>
           <div>
             <div className={styles.companyName}>{record.name}</div>
             <div className={styles.companySub}>
-              {record.code} · {record.region}
+              {record.registrationNumber || record.email}
             </div>
           </div>
         </div>
       ),
     },
     {
-      title: 'Organisation',
-      dataIndex: 'organisationName',
-      key: 'organisationName',
+      title: 'Email',
+      dataIndex: 'email',
+      key: 'email',
     },
     {
       title: 'Industry',
       dataIndex: 'industry',
       key: 'industry',
-      render: (industry: string) => (
-        <Tag className={styles.industryTag}>{industry}</Tag>
-      ),
+      render: (industry?: string) =>
+        industry ? <Tag className={styles.industryTag}>{industry}</Tag> : '—',
     },
     {
-      title: 'Users',
-      dataIndex: 'usersCount',
-      key: 'usersCount',
-      align: 'right',
+      title: 'Location',
+      key: 'location',
+      render: (_, record) => {
+        const parts = [record.city, record.state, record.homeCountry].filter(
+          Boolean
+        );
+        return parts.length > 0 ? parts.join(', ') : record.countryOrRegion || '—';
+      },
     },
     {
-      title: 'Projects',
-      dataIndex: 'projectsCount',
-      key: 'projectsCount',
-      align: 'right',
-    },
-    {
-      title: 'Status',
-      dataIndex: 'status',
-      key: 'status',
-      render: (status: CompanyStatus) => (
-        <Tag
-          color={
-            status === 'Active'
-              ? 'success'
-              : status === 'Onboarding'
-                ? 'warning'
-                : 'error'
-          }
-          style={{ borderRadius: 9999 }}
-        >
-          {status}
-        </Tag>
-      ),
+      title: 'Telephone',
+      dataIndex: 'telephone',
+      key: 'telephone',
+      render: (tel?: string) => tel || '—',
     },
     {
       title: 'Actions',
       key: 'actions',
       align: 'right',
-      width: 100,
+      width: 110,
       render: (_, record) => {
         const menuItems: MenuProps['items'] = [
           {
             key: 'view',
             icon: <Eye size={14} strokeWidth={1.8} />,
             label: 'View details',
-            onClick: () => setViewingKey(record.key),
+            onClick: () => void handleViewDetails(record),
           },
           {
-            key: 'toggle-status',
-            icon: <Power size={14} strokeWidth={1.8} />,
-            label:
-              record.status === 'Suspended'
-                ? 'Activate company'
-                : 'Suspend company',
-            danger: record.status !== 'Suspended',
-            onClick: () => handleToggleStatus(record),
+            key: 'edit',
+            icon: <Pencil size={14} strokeWidth={1.8} />,
+            label: 'Edit company',
+            onClick: () => handleOpenEdit(record),
           },
         ];
 
@@ -242,9 +283,26 @@ export const CompaniesPage: React.FC = () => {
                 variant="ghost"
                 aria-label={`View ${record.name} details`}
                 icon={<Eye size={15} strokeWidth={1.8} />}
-                onClick={() => setViewingKey(record.key)}
+                onClick={() => void handleViewDetails(record)}
               />
             </Tooltip>
+            <Popconfirm
+              title="Delete company"
+              description={`Delete ${record.name}?`}
+              okText="Delete"
+              cancelText="Cancel"
+              okButtonProps={{ danger: true }}
+              onConfirm={() => void handleDeleteCompany(record)}
+            >
+              <Tooltip title="Delete company">
+                <CustomButton
+                  size="small"
+                  variant="ghost"
+                  aria-label={`Delete ${record.name}`}
+                  icon={<Trash2 size={15} strokeWidth={1.8} />}
+                />
+              </Tooltip>
+            </Popconfirm>
             <Dropdown
               menu={{ items: menuItems }}
               trigger={['click']}
@@ -263,13 +321,6 @@ export const CompaniesPage: React.FC = () => {
     },
   ];
 
-  const filterOptions: StatusFilter[] = [
-    'All',
-    'Active',
-    'Onboarding',
-    'Suspended',
-  ];
-
   return (
     <div className={styles.page}>
       {/* Page Header */}
@@ -277,21 +328,23 @@ export const CompaniesPage: React.FC = () => {
         <div>
           <h1 className={styles.pageTitle}>Companies</h1>
           <p className={styles.pageSubtitle}>
-            Onboard and manage operating companies across tenant organisations.
+            Onboard and manage operating companies across IntelliDocs.
           </p>
         </div>
 
         <div className={styles.headerActions}>
           <CustomButton
             variant="default"
-            icon={<Upload size={15} strokeWidth={1.8} />}
+            icon={<RefreshCw size={15} strokeWidth={1.8} />}
+            loading={loading}
+            onClick={() => void fetchCompanies()}
           >
-            Import
+            Refresh
           </CustomButton>
           <CustomButton
             variant="primary"
             icon={<Plus size={15} strokeWidth={1.8} />}
-            onClick={() => setDrawerOpen(true)}
+            onClick={handleOpenCreate}
           >
             Onboard company
           </CustomButton>
@@ -300,34 +353,32 @@ export const CompaniesPage: React.FC = () => {
 
       {/* Filters above the table */}
       <div className={styles.toolbar}>
-        <div className={styles.segmentedScroll}>
-          <Segmented<StatusFilter>
-            size="middle"
-            value={statusFilter}
-            onChange={(value) => {
-              setStatusFilter(value);
-              setCurrentPage(1);
-            }}
-            options={filterOptions.map((status) => ({
-              label: `${status} · ${statusCounts[status]}`,
-              value: status,
-            }))}
-          />
-        </div>
+        <Input
+          allowClear
+          size="middle"
+          value={searchQuery}
+          onChange={(e) => {
+            setSearchQuery(e.target.value);
+            setCurrentPage(1);
+          }}
+          prefix={<Search size={14} strokeWidth={1.8} />}
+          placeholder="Search by name, email, registration no, or city..."
+          style={{ maxWidth: 340 }}
+        />
 
         <div className={styles.toolbarRight}>
           <Select
             size="middle"
-            value={orgFilter}
+            value={industryFilter}
             onChange={(value) => {
-              setOrgFilter(value);
+              setIndustryFilter(value);
               setCurrentPage(1);
             }}
             prefix={<Building2 size={14} strokeWidth={1.8} />}
             className={styles.filterSelect}
             options={[
-              { label: 'All organisations', value: 'All' },
-              ...organisationOptions.map((org) => ({ label: org, value: org })),
+              { label: 'All industries', value: 'All' },
+              ...industryOptions.map((ind) => ({ label: ind, value: ind })),
             ]}
           />
         </div>
@@ -336,8 +387,10 @@ export const CompaniesPage: React.FC = () => {
       {/* Companies Table */}
       <div className={styles.tableCard}>
         <Table<CompanyItem>
+          rowKey="id"
           columns={columns}
           dataSource={paginatedCompanies}
+          loading={loading}
           size="small"
           scroll={{ x: 'max-content' }}
           className={styles.companyTable}
@@ -355,7 +408,9 @@ export const CompaniesPage: React.FC = () => {
           showSizeChanger
           responsive
           showTotal={(total, range) =>
-            `Showing ${range[0]}-${range[1]} of ${total} companies`
+            total > 0
+              ? `Showing ${range[0]}-${range[1]} of ${total} companies`
+              : 'No companies'
           }
           onChange={(page, nextSize) => {
             setCurrentPage(page);
@@ -364,151 +419,129 @@ export const CompaniesPage: React.FC = () => {
         />
       </div>
 
-      {/* Floating Onboard Company Drawer */}
+      {/* Floating Onboard / Edit Company Drawer */}
       <NewCompanyDrawer
         open={drawerOpen}
-        organisationOptions={organisationOptions}
-        onClose={() => setDrawerOpen(false)}
-        onCreate={handleCreateCompany}
+        editingCompany={editingCompany}
+        submitting={submitting}
+        onClose={() => {
+          setDrawerOpen(false);
+          setEditingCompany(null);
+        }}
+        onSubmit={handleSubmitDrawer}
       />
 
       {/* Floating Company Details Drawer */}
       <FloatingDrawer
         title="Company details"
-        open={Boolean(viewingCompany)}
-        onClose={() => setViewingKey(null)}
-        size={420}
+        open={detailsOpen}
+        onClose={() => {
+          setDetailsOpen(false);
+          setViewingCompany(null);
+        }}
+        size={460}
       >
-        {viewingCompany && (
-          <div>
-            <div className={styles.detailsIdentity}>
-              <span className={styles.detailsAvatar}>
-                {viewingCompany.initials}
-              </span>
-              <div>
-                <div className={styles.companyName}>{viewingCompany.name}</div>
-                <div className={styles.companySub}>
-                  {viewingCompany.code} · {viewingCompany.organisationName}
+        <Spin spinning={detailsLoading}>
+          {viewingCompany && (
+            <div>
+              <div className={styles.detailsIdentity}>
+                <span className={styles.detailsAvatar}>
+                  {getInitials(viewingCompany.name)}
+                </span>
+                <div>
+                  <div className={styles.companyName}>{viewingCompany.name}</div>
+                  <div className={styles.companySub}>
+                    {viewingCompany.registrationNumber || viewingCompany.email}
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div className={styles.statsGrid}>
-              <div className={styles.statBox}>
-                <div className={styles.statLabel}>Departments</div>
-                <div className={styles.statValue}>
-                  {viewingCompany.departmentsCount}
+              <h3 className={styles.sectionHeading}>Company info</h3>
+              <div className={styles.infoBox}>
+                <div className={styles.infoRow}>
+                  <span className={styles.infoLabel}>Email</span>
+                  <span className={styles.infoValue}>{viewingCompany.email}</span>
+                </div>
+                <div className={styles.infoRow}>
+                  <span className={styles.infoLabel}>Registration no.</span>
+                  <span className={styles.infoValue}>
+                    {viewingCompany.registrationNumber || '—'}
+                  </span>
+                </div>
+                <div className={styles.infoRow}>
+                  <span className={styles.infoLabel}>Industry</span>
+                  <span className={styles.infoValue}>
+                    {viewingCompany.industry || '—'}
+                  </span>
+                </div>
+                <div className={styles.infoRow}>
+                  <span className={styles.infoLabel}>Telephone</span>
+                  <span className={styles.infoValue}>
+                    {viewingCompany.telephone || '—'}
+                  </span>
+                </div>
+                <div className={styles.infoRow}>
+                  <span className={styles.infoLabel}>Fax</span>
+                  <span className={styles.infoValue}>
+                    {viewingCompany.fax || '—'}
+                  </span>
+                </div>
+                <div className={styles.infoRow}>
+                  <span className={styles.infoLabel}>Website</span>
+                  <span className={styles.infoValue}>
+                    {viewingCompany.webSite || '—'}
+                  </span>
+                </div>
+                <div className={styles.infoRow}>
+                  <span className={styles.infoLabel}>Portal URL</span>
+                  <span className={styles.infoValue}>
+                    {viewingCompany.portalURL || '—'}
+                  </span>
                 </div>
               </div>
-              <div className={styles.statBox}>
-                <div className={styles.statLabel}>Users</div>
-                <div className={styles.statValue}>
-                  {viewingCompany.usersCount}
-                </div>
-              </div>
-              <div className={styles.statBox}>
-                <div className={styles.statLabel}>Projects</div>
-                <div className={styles.statValue}>
-                  {viewingCompany.projectsCount}
-                </div>
-              </div>
-              <div className={styles.statBox}>
-                <div className={styles.statLabel}>Storage</div>
-                <div className={styles.statValue}>
-                  {viewingCompany.storageUsedGb} GB
-                </div>
-                <Progress
-                  percent={Math.min(
-                    100,
-                    Math.round(
-                      (viewingCompany.storageUsedGb /
-                        viewingCompany.storageLimitGb) *
-                        100
-                    )
-                  )}
-                  showInfo={false}
-                  size="small"
-                  strokeColor="var(--color-primary)"
-                  railColor="var(--border-color-light)"
-                />
-              </div>
-            </div>
 
-            <h3 className={styles.sectionHeading}>Company info</h3>
-            <div className={styles.infoBox}>
-              <div className={styles.infoRow}>
-                <span className={styles.infoLabel}>Industry</span>
-                <span className={styles.infoValue}>
-                  {viewingCompany.industry}
-                </span>
-              </div>
-              <div className={styles.infoRow}>
-                <span className={styles.infoLabel}>Region</span>
-                <span className={styles.infoValue}>
-                  {viewingCompany.region}
-                </span>
-              </div>
-              <div className={styles.infoRow}>
-                <span className={styles.infoLabel}>Admin</span>
-                <span className={styles.infoValue}>
-                  {viewingCompany.adminName}
-                </span>
-              </div>
-              <div className={styles.infoRow}>
-                <span className={styles.infoLabel}>Admin email</span>
-                <span className={styles.infoValue}>
-                  {viewingCompany.adminEmail}
-                </span>
-              </div>
-            </div>
-
-            <h3 className={styles.sectionHeading}>Modules</h3>
-            <div className={styles.modulesList}>
-              <div className={styles.moduleRow}>
-                <span>AI Doc Studio</span>
-                <Switch
-                  size="small"
-                  checked={viewingCompany.modules.aiDocStudio}
-                  onChange={(checked) =>
-                    handleToggleModule(
-                      viewingCompany.key,
-                      'aiDocStudio',
-                      checked
-                    )
-                  }
-                />
-              </div>
-              <div className={styles.moduleRow}>
-                <span>Client transmittals</span>
-                <Switch
-                  size="small"
-                  checked={viewingCompany.modules.clientTransmittals}
-                  onChange={(checked) =>
-                    handleToggleModule(
-                      viewingCompany.key,
-                      'clientTransmittals',
-                      checked
-                    )
-                  }
-                />
-              </div>
-              <div className={styles.moduleRow}>
-                <span>Technical vault</span>
-                <Switch
-                  size="small"
-                  checked={viewingCompany.modules.technicalVault}
-                  onChange={(checked) =>
-                    handleToggleModule(
-                      viewingCompany.key,
-                      'technicalVault',
-                      checked
-                    )
-                  }
-                />
+              <h3 className={styles.sectionHeading}>Address & Region</h3>
+              <div className={styles.infoBox}>
+                <div className={styles.infoRow}>
+                  <span className={styles.infoLabel}>Home country</span>
+                  <span className={styles.infoValue}>
+                    {viewingCompany.homeCountry || '—'}
+                  </span>
+                </div>
+                <div className={styles.infoRow}>
+                  <span className={styles.infoLabel}>Country / Region</span>
+                  <span className={styles.infoValue}>
+                    {viewingCompany.countryOrRegion || '—'}
+                  </span>
+                </div>
+                <div className={styles.infoRow}>
+                  <span className={styles.infoLabel}>City / State / Post</span>
+                  <span className={styles.infoValue}>
+                    {[
+                      viewingCompany.city,
+                      viewingCompany.state,
+                      viewingCompany.postCode,
+                    ]
+                      .filter(Boolean)
+                      .join(', ') || '—'}
+                  </span>
+                </div>
+                <div className={styles.infoRow}>
+                  <span className={styles.infoLabel}>Work address</span>
+                  <span className={styles.infoValue}>
+                    {viewingCompany.workAddress || '—'}
+                  </span>
+                </div>
+                <div className={styles.infoRow}>
+                  <span className={styles.infoLabel}>Office address</span>
+                  <span className={styles.infoValue}>
+                    {viewingCompany.officeAddress || '—'}
+                  </span>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
+        </Spin>
       </FloatingDrawer>
     </div>
   );

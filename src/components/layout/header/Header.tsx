@@ -18,9 +18,11 @@ import {
   Sun,
   User,
 } from 'lucide-react';
-import { useDispatch, useSelector } from 'react-redux';
-import type { AppDispatch, RootState } from '@/redux/store';
+import { useAppDispatch, useAppSelector } from '@/redux/hooks';
 import { toggleSidebar } from '@/redux/slices/appSlice';
+import { clearCredentials } from '@/redux/slices/authSlice';
+import { authService } from '@/lib/api';
+import { ROUTES } from '@/constants/routes';
 import { useTheme } from '@/providers/theme/ThemeProvider';
 import {
   findMenuItemByPath,
@@ -31,6 +33,23 @@ import styles from './Header.module.css';
 
 const { Header: AntHeader } = Layout;
 const { useBreakpoint } = Grid;
+
+function formatRoleLabel(rawRole?: string | null): string {
+  if (!rawRole) return 'Super Admin';
+  return rawRole
+    .replace(/^ROLE_/i, '')
+    .split(/[_\s-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+    .join(' ');
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/[\s.@]+/).filter(Boolean);
+  if (parts.length === 0) return 'AU';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
 
 export interface HeaderProps {
   role?: string;
@@ -44,17 +63,18 @@ export interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({
-  role = SUPER_ADMIN,
-  userName = 'Admin User',
-  userRoleLabel = 'Super Admin',
-  userInitials = 'AU',
+  role,
+  userName,
+  userRoleLabel,
+  userInitials,
   notificationCount = 1,
   onSearch,
   onLogout,
   onMobileMenuToggle,
 }) => {
-  const dispatch = useDispatch<AppDispatch>();
-  const collapsed = useSelector((state: RootState) => state.app.sidebarCollapsed);
+  const dispatch = useAppDispatch();
+  const collapsed = useAppSelector((state) => state.app.sidebarCollapsed);
+  const authUser = useAppSelector((state) => state.auth);
   const { isDarkMode, toggleTheme } = useTheme();
   const pathname = usePathname();
   const router = useRouter();
@@ -62,8 +82,25 @@ export const Header: React.FC<HeaderProps> = ({
 
   const isMobile = screens.md === false;
 
-  const sections = getMenuSectionsForRole(role);
+  const activeRole = role ?? authUser.role ?? SUPER_ADMIN;
+  const displayName =
+    userName ?? authUser.name ?? authUser.username ?? 'Admin User';
+  const displayRoleLabel =
+    userRoleLabel ?? formatRoleLabel(authUser.role ?? activeRole);
+  const displayInitials = userInitials ?? getInitials(displayName);
+
+  const sections = getMenuSectionsForRole(activeRole);
   const { item, section } = findMenuItemByPath(pathname, sections);
+
+  const handleLogout = () => {
+    if (onLogout) {
+      onLogout();
+      return;
+    }
+    authService.logout();
+    dispatch(clearCredentials());
+    router.push(ROUTES.LOGIN);
+  };
 
   const profileMenuItems: MenuProps['items'] = [
     {
@@ -76,7 +113,7 @@ export const Header: React.FC<HeaderProps> = ({
       key: 'settings',
       icon: <Settings size={15} strokeWidth={1.8} />,
       label: 'Settings',
-      onClick: () => router.push('/super-admin/settings'),
+      onClick: () => router.push(ROUTES.SUPER_ADMIN.SETTINGS),
     },
     {
       type: 'divider',
@@ -86,7 +123,7 @@ export const Header: React.FC<HeaderProps> = ({
       icon: <LogOut size={15} strokeWidth={1.8} />,
       label: 'Sign out',
       danger: true,
-      onClick: () => onLogout?.(),
+      onClick: handleLogout,
     },
   ];
 
@@ -181,11 +218,11 @@ export const Header: React.FC<HeaderProps> = ({
         >
           <button type="button" className={styles.profileTrigger}>
             <Avatar size={28} className={styles.avatar}>
-              {userInitials}
+              {displayInitials}
             </Avatar>
             <div className={styles.profileMeta}>
-              <span className={styles.profileName}>{userName}</span>
-              <span className={styles.profileRole}>{userRoleLabel}</span>
+              <span className={styles.profileName}>{displayName}</span>
+              <span className={styles.profileRole}>{displayRoleLabel}</span>
             </div>
             <ChevronDown size={14} className={styles.profileChevron} />
           </button>

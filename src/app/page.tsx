@@ -1,5 +1,6 @@
-import { SuperAdminDashboard } from '@/features/super-admin/dashboard/SuperAdminDashboard';
+import { redirect } from 'next/navigation';
+import { ROUTES } from '@/constants/routes';
 
 export default function RootPage() {
-  return <SuperAdminDashboard />;
+  redirect(ROUTES.LOGIN);
 }

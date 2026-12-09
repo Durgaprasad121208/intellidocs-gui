@@ -2,8 +2,8 @@
 
 import React from 'react';
 import { Card } from 'antd';
-import ReactECharts from 'echarts-for-react';
 import { Building2, HardDrive, Sparkles, Users } from 'lucide-react';
+import { SafeECharts } from '@/components/ui';
 import type { KpiMetric } from '../types';
 import styles from '../SuperAdminDashboard.module.css';
 
@@ -75,11 +75,7 @@ export const KpiCard: React.FC<KpiCardProps> = ({ metric }) => {
       </div>
 
       <div className={styles.sparklineWrap}>
-        <ReactECharts
-          option={option}
-          style={{ height: '100%', width: '100%' }}
-          opts={{ renderer: 'svg' }}
-        />
+        <SafeECharts option={option} height={38} />
       </div>
     </Card>
   );

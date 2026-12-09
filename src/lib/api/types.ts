@@ -1,0 +1,243 @@
+/**
+ * Backend DTO Request & Response Types
+ * Matches com.intellidocs.api.dto.*
+ */
+
+export interface ApiResponse<T> {
+  data: T;
+  message: string;
+}
+
+export interface PageResponse<T> {
+  content: T[];
+  totalElements: number;
+  totalPages: number;
+  size: number;
+  number: number;
+}
+
+/* ==========================================================================
+   Auth
+   ========================================================================== */
+export interface LoginRequest {
+  userName: string;
+  password: string;
+}
+
+export interface ForgetPasswordRequest {
+  newPassword: string;
+  confirmPassword: string;
+}
+
+export interface JwtResponse {
+  accessToken: string;
+  refreshToken: string;
+  type: string;
+  username: string;
+  userId: string;
+  name: string;
+  role?: string;
+}
+
+/* ==========================================================================
+   Companies
+   ========================================================================== */
+export interface CompanyRequest {
+  name: string;
+  registrationNumber?: string;
+  industry?: string;
+  homeCountry?: string;
+  portalURL?: string;
+  email: string;
+  adminFirstName?: string;
+  adminLastName?: string;
+  adminEmail?: string;
+  adminPhoneNumber?: string;
+  webSite?: string;
+  workAddress?: string;
+  officeAddress?: string;
+  city?: string;
+  postCode?: string;
+  state?: string;
+  countryOrRegion?: string;
+  telephone?: string;
+  fax?: string;
+}
+
+export interface CompanyResponse {
+  id: string;
+  name: string;
+  registrationNumber?: string;
+  industry?: string;
+  homeCountry?: string;
+  portalURL?: string;
+  email: string;
+  webSite?: string;
+  workAddress?: string;
+  officeAddress?: string;
+  city?: string;
+  postCode?: string;
+  state?: string;
+  countryOrRegion?: string;
+  telephone?: string;
+  fax?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+/* ==========================================================================
+   Departments
+   ========================================================================== */
+export interface DepartmentRequest {
+  departmentName: string;
+  code: string;
+  description?: string;
+  companyId: string;
+}
+
+export interface DepartmentResponse {
+  id: string;
+  departmentName: string;
+  code: string;
+  description?: string;
+  companyResponse?: CompanyResponse;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface DepartmentInfoResponse {
+  id: string;
+  name: string;
+}
+
+/* ==========================================================================
+   Roles
+   ========================================================================== */
+export interface RoleRequest {
+  name: string;
+  companyId: string;
+}
+
+export interface RoleResponse {
+  id: string;
+  name: string;
+  companyId: string;
+  companyName?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+/* ==========================================================================
+   Users
+   ========================================================================== */
+export interface UserRequest {
+  firstName: string;
+  lastName: string;
+  phoneNumber?: string;
+  email: string;
+  roleId: string;
+  companyId: string;
+  departmentId: string;
+}
+
+export interface UserResponse {
+  id: string;
+  firstName: string;
+  lastName: string;
+  phoneNumber?: string;
+  email: string;
+  roleResponse?: RoleResponse;
+  departmentResponse?: DepartmentResponse;
+  companyResponse?: CompanyResponse;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface EmployeeInfoResponse {
+  id: string;
+  firstName: string;
+  lastName: string;
+}
+
+/* ==========================================================================
+   Projects
+   ========================================================================== */
+export interface ProjectRequest {
+  name: string;
+  description?: string;
+  startDate?: string;
+  endDate?: string;
+}
+
+export interface ProjectResponse {
+  id: string;
+  name: string;
+  description?: string;
+  startDate?: string;
+  endDate?: string;
+}
+
+/* ==========================================================================
+   Project Departments
+   ========================================================================== */
+export interface ProjectDepartmentRequest {
+  projectId: string;
+  departmentId: string;
+  employeeIds?: string[];
+}
+
+export interface ProjectDepartmentEmpRequest {
+  employeeIds: string[];
+}
+
+export interface ProjectDepartmentResponse {
+  id: string;
+  projectId: string;
+  employeeInfoResponse: EmployeeInfoResponse[];
+  departmentInfoResponse: DepartmentInfoResponse;
+}
+
+/* ==========================================================================
+   Project Documents
+   ========================================================================== */
+export interface ProjectDocumentsRequest {
+  projectDepartmentId: string;
+  documentName: string;
+  documentUrl: File;
+  description?: string;
+}
+
+export interface ProjectDocumentsResponse {
+  id: string;
+  documentName: string;
+  documentUrl: string;
+  uploadedById?: string;
+  uploadedByName?: string;
+  description?: string;
+}
+
+/* ==========================================================================
+   Project Handovers
+   ========================================================================== */
+export interface ProjectHandoverRequest {
+  projectId: string;
+  fromProjectDepartmentId: string;
+  toProjectDepartmentId: string;
+  remarks?: string;
+}
+
+export interface ProjectHandoverResponse {
+  id: string;
+  projectId: string;
+  projectName?: string;
+  fromProjectDepartmentId: string;
+  toProjectDepartmentId: string;
+  fromDepartmentId?: string;
+  fromDepartmentName?: string;
+  toDepartmentId?: string;
+  toDepartmentName?: string;
+  handedOverById?: string;
+  handedOverByName?: string;
+  remarks?: string;
+  handedOverAt?: string;
+}

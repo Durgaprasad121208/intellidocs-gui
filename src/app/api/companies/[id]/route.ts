@@ -1,0 +1,37 @@
+import { NextRequest } from 'next/server';
+import { proxyApiRequest } from '@/lib/api/apiProxy';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
+type RouteContext = { params: Promise<{ id: string }> };
+
+/**
+ * GET /api/companies/[id]
+ */
+export async function GET(req: NextRequest, context: RouteContext) {
+  const { id } = await context.params;
+  return proxyApiRequest(req, {
+    targetPath: `/api/companies/${id}`,
+  });
+}
+
+/**
+ * PUT /api/companies/[id]
+ */
+export async function PUT(req: NextRequest, context: RouteContext) {
+  const { id } = await context.params;
+  return proxyApiRequest(req, {
+    targetPath: `/api/companies/${id}`,
+  });
+}
+
+/**
+ * DELETE /api/companies/[id]
+ */
+export async function DELETE(req: NextRequest, context: RouteContext) {
+  const { id } = await context.params;
+  return proxyApiRequest(req, {
+    targetPath: `/api/companies/${id}`,
+  });
+}

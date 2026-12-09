@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Card } from 'antd';
-import ReactECharts from 'echarts-for-react';
+import { SafeECharts } from '@/components/ui';
 import { TENANTS_BY_PLAN } from '../data/dashboardData';
 import styles from '../SuperAdminDashboard.module.css';
 
@@ -59,11 +59,7 @@ export const TenantsByPlanCard: React.FC = () => {
         <h2 className={styles.cardTitle}>Tenants by plan</h2>
       </div>
 
-      <ReactECharts
-        option={option}
-        style={{ height: 180, width: '100%' }}
-        opts={{ renderer: 'svg' }}
-      />
+      <SafeECharts option={option} height={180} />
 
       <div className={styles.planList}>
         {TENANTS_BY_PLAN.map((plan) => (

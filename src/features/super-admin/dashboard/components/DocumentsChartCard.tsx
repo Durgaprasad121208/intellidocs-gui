@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { Card, Segmented } from 'antd';
-import ReactECharts from 'echarts-for-react';
+import { SafeECharts } from '@/components/ui';
 import type { ChartRange } from '../types';
 import { DOCUMENTS_CHART_DATA } from '../data/dashboardData';
 import styles from '../SuperAdminDashboard.module.css';
@@ -88,11 +88,7 @@ export const DocumentsChartCard: React.FC = () => {
         </span>
       </div>
 
-      <ReactECharts
-        option={option}
-        style={{ height: 240, width: '100%' }}
-        opts={{ renderer: 'svg' }}
-      />
+      <SafeECharts option={option} height={240} />
     </Card>
   );
 };

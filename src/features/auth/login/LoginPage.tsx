@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Form, Input } from 'antd';
+import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
   ArrowRight,
@@ -15,7 +16,12 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { CustomButton } from '@/components/ui';
+import { authService } from '@/lib/api';
+import { ROUTES } from '@/constants/routes';
 import { notify } from '@/lib/utils/notification';
+import { useAppDispatch } from '@/redux/hooks';
+import { extractRoleFromToken, setCredentials } from '@/redux/slices/authSlice';
+import { SUPER_ADMIN } from '@/lib/data/role';
 import styles from './LoginPage.module.css';
 
 interface LoginFormValues {
@@ -26,20 +32,55 @@ interface LoginFormValues {
 type ForgotStep = 'email' | 'otp' | 'reset';
 
 export const LoginPage: React.FC = () => {
+  const router = useRouter();
+  const dispatch = useAppDispatch();
   const [form] = Form.useForm<LoginFormValues>();
   const [mode, setMode] = useState<'login' | 'forgot'>('login');
   const [forgotStep, setForgotStep] = useState<ForgotStep>('email');
   const [resetEmail, setResetEmail] = useState('sneha.kulkarni@enggis.com');
   const [otpValue, setOtpValue] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (values: LoginFormValues) => {
-    notify.info(`Sign-in UI preview for ${values.email}`);
+  const handleSubmit = async (values: LoginFormValues) => {
+    setLoading(true);
+    try {
+      const response = await authService.login({
+        userName: values.email,
+        password: values.password,
+      });
+      const authData = response?.data;
+      dispatch(
+        setCredentials({
+          userId: authData?.userId ?? null,
+          username: authData?.username ?? values.email,
+          name: authData?.name ?? authData?.username ?? values.email,
+          role:
+            authData?.role ??
+            extractRoleFromToken(authData?.accessToken) ??
+            SUPER_ADMIN,
+        })
+      );
+      notify.success('Signed in successfully');
+      router.push(ROUTES.SUPER_ADMIN.DASHBOARD);
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : 'Sign-in failed');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleSendOtp = (values: { email: string }) => {
-    setResetEmail(values.email);
-    setForgotStep('otp');
-    notify.success(`6-digit OTP sent to ${values.email} (static preview).`);
+  const handleSendOtp = async (values: { email: string }) => {
+    setLoading(true);
+    try {
+      await authService.sendOtp(values.email);
+      setResetEmail(values.email);
+      setForgotStep('otp');
+      notify.success(`6-digit OTP sent to ${values.email}`);
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : 'Failed to send OTP');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleVerifyOtp = () => {
@@ -51,11 +92,27 @@ export const LoginPage: React.FC = () => {
     notify.success('OTP verified.');
   };
 
-  const handleResetPassword = () => {
-    notify.success('Password updated. Please sign in with your new password.');
-    setMode('login');
-    setForgotStep('email');
-    setOtpValue('');
+  const handleResetPassword = async (values: {
+    newPassword: string;
+    confirmPassword: string;
+  }) => {
+    setLoading(true);
+    try {
+      await authService.forgetPassword(otpValue, {
+        newPassword: values.newPassword,
+        confirmPassword: values.confirmPassword,
+      });
+      notify.success('Password updated. Please sign in with your new password.');
+      setMode('login');
+      setForgotStep('email');
+      setOtpValue('');
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to reset password'
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -316,6 +373,7 @@ export const LoginPage: React.FC = () => {
                   fullWidth
                   size="middle"
                   htmlType="submit"
+                  loading={loading}
                   style={{ marginTop: 4 }}
                 >
                   Sign in <ArrowRight size={14} />
@@ -373,6 +431,7 @@ export const LoginPage: React.FC = () => {
                       fullWidth
                       size="middle"
                       htmlType="submit"
+                      loading={loading}
                     >
                       Send OTP <ArrowRight size={14} />
                     </CustomButton>
@@ -472,6 +531,7 @@ export const LoginPage: React.FC = () => {
                       fullWidth
                       size="middle"
                       htmlType="submit"
+                      loading={loading}
                       icon={<Check size={14} />}
                     >
                       Reset password

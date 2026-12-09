@@ -28,6 +28,7 @@ import {
   FileCheck,
   MessageSquare,
 } from 'lucide-react';
+import { ROUTES } from '@/constants/routes';
 import {
   SUPER_ADMIN,
   ORG_ADMIN,
@@ -105,36 +106,26 @@ const icon = (
   React.createElement(Component, { size: ICON_SIZE, strokeWidth: 1.8 });
 
 // ============================================================================
-// 1. SUPER ADMIN (Platform Owner - All Modules)
+// 1. SUPER ADMIN (Platform Owner - Integrated Backend Modules)
 // ============================================================================
 export const superAdminMenuSections: MenuSection[] = [
   {
     title: 'Overview',
     items: [
       {
-        key: '/super-admin/dashboard',
+        key: ROUTES.SUPER_ADMIN.DASHBOARD,
         label: 'Dashboard',
         icon: icon(LayoutDashboard),
       },
       {
-        key: '/dashboard',
-        label: 'Dept dashboard',
+        key: ROUTES.ORG_ADMIN.DASHBOARD,
+        label: 'Org dashboard',
         icon: icon(LayoutDashboard),
       },
-    ],
-  },
-  {
-    title: 'Tenants',
-    items: [
       {
-        key: '/super-admin/organisations',
-        label: 'Organisations',
-        icon: icon(Building2),
-      },
-      {
-        key: '/super-admin/companies',
-        label: 'Companies',
-        icon: icon(Factory),
+        key: ROUTES.DEPT_MANAGER.DASHBOARD,
+        label: 'Dept dashboard',
+        icon: icon(LayoutDashboard),
       },
     ],
   },
@@ -142,129 +133,49 @@ export const superAdminMenuSections: MenuSection[] = [
     title: 'Organisation',
     items: [
       {
-        key: '/org-admin/dashboard',
-        label: 'Org dashboard',
-        icon: icon(LayoutDashboard),
+        key: ROUTES.SUPER_ADMIN.COMPANIES,
+        label: 'Companies',
+        icon: icon(Factory),
       },
       {
-        key: '/org-admin/departments',
+        key: ROUTES.ORG_ADMIN.DEPARTMENTS,
         label: 'Departments',
         icon: icon(Network),
       },
       {
-        key: '/org-admin/users',
-        label: 'Users',
-        icon: icon(Users),
-      },
-      {
-        key: '/org-admin/roles',
+        key: ROUTES.ORG_ADMIN.ROLES,
         label: 'Roles & permissions',
         icon: icon(ShieldCheck),
       },
-    ],
-  },
-  {
-    title: 'Configuration',
-    items: [
       {
-        key: '/org-admin/workflows',
-        label: 'Handoff workflows',
-        icon: icon(Workflow),
-      },
-      {
-        key: '/org-admin/templates',
-        label: 'AI templates',
-        icon: icon(LayoutTemplate),
+        key: ROUTES.ORG_ADMIN.USERS,
+        label: 'Users',
+        icon: icon(Users),
       },
     ],
   },
   {
-    title: 'Work',
+    title: 'Projects & Documents',
     items: [
       {
-        key: '/projects',
+        key: ROUTES.PROJECTS.LIST,
         label: 'Projects',
         icon: icon(FolderKanban),
       },
       {
-        key: '/handoffs',
+        key: ROUTES.DEPT_MANAGER.HANDOFFS,
         label: 'Handoff inbox',
         icon: icon(Inbox),
       },
       {
-        key: '/my-files',
+        key: ROUTES.DOCUMENTS.MY_FILES,
         label: 'My files',
         icon: icon(Files),
       },
       {
-        key: '/team',
+        key: ROUTES.DEPT_MANAGER.TEAM,
         label: 'My team',
         icon: icon(Users),
-      },
-    ],
-  },
-  {
-    title: 'Documents & Review',
-    items: [
-      {
-        key: '/ai-studio',
-        label: 'AI Doc Studio',
-        icon: icon(Sparkles),
-      },
-      {
-        key: '/reviews',
-        label: 'Review queue',
-        icon: icon(ClipboardCheck),
-      },
-      {
-        key: '/reviews/approved',
-        label: 'Approved documents',
-        icon: icon(BadgeCheck),
-      },
-    ],
-  },
-  {
-    title: 'Governance & Reports',
-    items: [
-      {
-        key: '/audit',
-        label: 'Audit log',
-        icon: icon(History),
-      },
-      {
-        key: '/org-admin/reports',
-        label: 'Org reports',
-        icon: icon(ChartColumn),
-      },
-      {
-        key: '/reports',
-        label: 'Department reports',
-        icon: icon(ChartColumn),
-      },
-    ],
-  },
-  {
-    title: 'Platform',
-    items: [
-      {
-        key: '/super-admin/plans',
-        label: 'Plans & billing',
-        icon: icon(CreditCard),
-      },
-      {
-        key: '/super-admin/audit',
-        label: 'Platform audit',
-        icon: icon(History),
-      },
-      {
-        key: '/org-admin/settings',
-        label: 'Org settings',
-        icon: icon(SlidersHorizontal),
-      },
-      {
-        key: '/super-admin/settings',
-        label: 'Settings',
-        icon: icon(SlidersHorizontal),
       },
     ],
   },
