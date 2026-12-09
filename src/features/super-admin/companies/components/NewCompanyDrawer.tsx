@@ -139,12 +139,20 @@ export const NewCompanyDrawer: React.FC<NewCompanyDrawerProps> = ({
         {!isEditing && (
           <Row gutter={12}>
             <Col xs={24} sm={12}>
-              <Form.Item label="Admin first name" name="adminFirstName">
+              <Form.Item
+                label="Admin first name"
+                name="adminFirstName"
+                rules={[{ required: true, message: 'Enter admin first name' }]}
+              >
                 <Input placeholder="e.g. Sneha" />
               </Form.Item>
             </Col>
             <Col xs={24} sm={12}>
-              <Form.Item label="Admin last name" name="adminLastName">
+              <Form.Item
+                label="Admin last name"
+                name="adminLastName"
+                rules={[{ required: true, message: 'Enter admin last name' }]}
+              >
                 <Input placeholder="e.g. Patil" />
               </Form.Item>
             </Col>
@@ -152,7 +160,10 @@ export const NewCompanyDrawer: React.FC<NewCompanyDrawerProps> = ({
               <Form.Item
                 label="Admin email"
                 name="adminEmail"
-                rules={[{ type: 'email', message: 'Enter a valid email' }]}
+                rules={[
+                  { required: true, message: 'Enter admin email' },
+                  { type: 'email', message: 'Enter a valid email' },
+                ]}
               >
                 <Input placeholder="admin@company.com" />
               </Form.Item>

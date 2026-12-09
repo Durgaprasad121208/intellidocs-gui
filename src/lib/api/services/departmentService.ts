@@ -24,9 +24,11 @@ export const departmentService = {
     return data;
   },
 
-  async getByCompany(): Promise<ApiResponse<DepartmentResponse[]>> {
+  async getByCompany(
+    companyId: string
+  ): Promise<ApiResponse<DepartmentResponse[]>> {
     const { data } = await apiClient.get<ApiResponse<DepartmentResponse[]>>(
-      API_ENDPOINTS.DEPARTMENTS.BY_COMPANY
+      API_ENDPOINTS.DEPARTMENTS.BY_COMPANY(companyId)
     );
     return data;
   },

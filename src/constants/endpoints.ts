@@ -20,7 +20,7 @@ export const API_ENDPOINTS = {
   DEPARTMENTS: {
     BASE: '/department',
     BY_ID: (id: string) => `/department/${id}`,
-    BY_COMPANY: '/department/company',
+    BY_COMPANY: (companyId: string) => `/department/company/${companyId}`,
   },
 
   ROLES: {
