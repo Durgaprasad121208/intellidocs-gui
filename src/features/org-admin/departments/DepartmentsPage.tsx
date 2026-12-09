@@ -1,105 +1,165 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Avatar, Card, Col, Dropdown, Row, Tag, Tooltip } from 'antd';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Card,
+  Col,
+  Dropdown,
+  Empty,
+  Input,
+  Popconfirm,
+  Row,
+  Select,
+  Spin,
+  Tag,
+  Tooltip,
+} from 'antd';
 import type { MenuProps } from 'antd';
 import {
-  Briefcase,
-  Code2,
+  Building2,
   Cpu,
-  FlaskConical,
-  ListOrdered,
   MoreHorizontal,
   Pencil,
   Plus,
-  ShieldCheck,
+  RefreshCw,
+  Search,
   Trash2,
-  Zap,
 } from 'lucide-react';
 import { CustomButton } from '@/components/ui';
+import { companyService, departmentService, type CompanyResponse } from '@/lib/api';
 import { notify } from '@/lib/utils/notification';
-import { INITIAL_DEPARTMENTS } from './data/departmentsData';
-import type { DepartmentItem, NewDepartmentFormValues } from './types';
+import type { DepartmentFormValues, DepartmentItem } from './types';
 import { NewDepartmentDrawer } from './components/NewDepartmentDrawer';
 import styles from './DepartmentsPage.module.css';
 
-const DEPT_ICONS: Record<DepartmentItem['iconName'], React.ReactNode> = {
-  flask: <FlaskConical size={16} strokeWidth={1.8} />,
-  zap: <Zap size={16} strokeWidth={1.8} />,
-  cpu: <Cpu size={16} strokeWidth={1.8} />,
-  code: <Code2 size={16} strokeWidth={1.8} />,
-  shield: <ShieldCheck size={16} strokeWidth={1.8} />,
-  briefcase: <Briefcase size={16} strokeWidth={1.8} />,
-};
+const ACCENT_PALETTE = [
+  '#3f6b2a',
+  '#b45309',
+  '#7c3aed',
+  '#0f766e',
+  '#1d4ed8',
+  '#b91c1c',
+];
 
 export const DepartmentsPage: React.FC = () => {
-  const [departments, setDepartments] = useState<DepartmentItem[]>(
-    INITIAL_DEPARTMENTS
-  );
+  const [departments, setDepartments] = useState<DepartmentItem[]>([]);
+  const [companies, setCompanies] = useState<CompanyResponse[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [companyFilter, setCompanyFilter] = useState<string>('All');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingDepartment, setEditingDepartment] =
     useState<DepartmentItem | null>(null);
 
-  const handleSaveDepartment = (
-    values: NewDepartmentFormValues,
-    editingKey?: string
-  ) => {
-    const code = values.code.trim().toUpperCase();
-
-    if (editingKey) {
-      setDepartments((prev) =>
-        prev.map((dept) =>
-          dept.key === editingKey
-            ? {
-                ...dept,
-                name: values.name.trim(),
-                code,
-                company: values.company,
-                managerName: values.managerName,
-                color: values.color,
-                iconBg: `${values.color}1f`,
-                canSendTo: values.canSendTo ?? [],
-                useAiDocStudio: values.useAiDocStudio,
-              }
-            : dept
-        )
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [deptRes, compRes] = await Promise.all([
+        departmentService.getAll(),
+        companyService.getAll(),
+      ]);
+      setDepartments(Array.isArray(deptRes?.data) ? deptRes.data : []);
+      setCompanies(Array.isArray(compRes?.data) ? compRes.data : []);
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to load departments'
       );
-      notify.success(`Department "${values.name.trim()}" updated.`);
-      return;
+    } finally {
+      setLoading(false);
     }
+  }, []);
 
-    const managerInitials = values.managerName
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((w) => w[0]?.toUpperCase() ?? '')
-      .join('');
+  useEffect(() => {
+    let active = true;
+    Promise.all([departmentService.getAll(), companyService.getAll()])
+      .then(([deptRes, compRes]) => {
+        if (!active) return;
+        setDepartments(Array.isArray(deptRes?.data) ? deptRes.data : []);
+        setCompanies(Array.isArray(compRes?.data) ? compRes.data : []);
+      })
+      .catch((err) => {
+        if (!active) return;
+        notify.error(
+          err instanceof Error ? err.message : 'Failed to load departments'
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
 
-    const newDept: DepartmentItem = {
-      key: String(Date.now()),
-      name: values.name.trim(),
-      code,
-      managerName: values.managerName,
-      company: values.company,
-      color: values.color,
-      iconBg: `${values.color}1f`,
-      iconName: 'cpu',
-      membersCount: 1,
-      projectsCount: 0,
-      documentsCount: 0,
-      storageGb: 0,
-      memberAvatars: [{ initials: managerInitials || 'MG', color: values.color }],
-      canSendTo: values.canSendTo ?? [],
-      useAiDocStudio: values.useAiDocStudio,
+    return () => {
+      active = false;
     };
+  }, []);
 
-    setDepartments((prev) => [...prev, newDept]);
-    notify.success(`Department "${newDept.name}" (${newDept.code}) created.`);
+  const filteredDepartments = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return departments.filter((dept) => {
+      if (
+        companyFilter !== 'All' &&
+        dept.companyResponse?.id !== companyFilter
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        dept.departmentName.toLowerCase().includes(q) ||
+        dept.code.toLowerCase().includes(q) ||
+        (dept.description ?? '').toLowerCase().includes(q) ||
+        (dept.companyResponse?.name ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [departments, companyFilter, searchQuery]);
+
+  const handleSaveDepartment = async (
+    values: DepartmentFormValues,
+    editingId?: string
+  ) => {
+    setSubmitting(true);
+    try {
+      if (editingId) {
+        const res = await departmentService.update(editingId, values);
+        if (res?.data) {
+          setDepartments((prev) =>
+            prev.map((d) => (d.id === editingId ? res.data : d))
+          );
+        } else {
+          await loadData();
+        }
+        notify.success(`Department "${values.departmentName}" updated.`);
+      } else {
+        const res = await departmentService.create(values);
+        if (res?.data) {
+          setDepartments((prev) => [res.data, ...prev]);
+        } else {
+          await loadData();
+        }
+        notify.success(
+          `Department "${values.departmentName}" (${values.code}) created.`
+        );
+      }
+      setDrawerOpen(false);
+      setEditingDepartment(null);
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to save department'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleDeleteDepartment = (dept: DepartmentItem) => {
-    setDepartments((prev) => prev.filter((d) => d.key !== dept.key));
-    notify.info(`Removed ${dept.name}.`);
+  const handleDeleteDepartment = async (dept: DepartmentItem) => {
+    try {
+      await departmentService.remove(dept.id);
+      setDepartments((prev) => prev.filter((d) => d.id !== dept.id));
+      notify.success(`Removed ${dept.departmentName}.`);
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to remove department'
+      );
+    }
   };
 
   return (
@@ -116,10 +176,11 @@ export const DepartmentsPage: React.FC = () => {
         <div className={styles.headerActions}>
           <CustomButton
             variant="default"
-            icon={<ListOrdered size={15} strokeWidth={1.8} />}
-            onClick={() => notify.info('Reorder mode is ready.')}
+            icon={<RefreshCw size={15} strokeWidth={1.8} />}
+            loading={loading}
+            onClick={() => void loadData()}
           >
-            Reorder
+            Refresh
           </CustomButton>
           <CustomButton
             variant="primary"
@@ -134,129 +195,157 @@ export const DepartmentsPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Filters */}
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 12,
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
+        <Input
+          allowClear
+          size="middle"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          prefix={<Search size={14} strokeWidth={1.8} />}
+          placeholder="Search by department name, code, or company..."
+          style={{ maxWidth: 340 }}
+        />
+
+        <Select
+          size="middle"
+          value={companyFilter}
+          onChange={setCompanyFilter}
+          prefix={<Building2 size={14} strokeWidth={1.8} />}
+          style={{ minWidth: 220 }}
+          options={[
+            { label: 'All companies', value: 'All' },
+            ...companies.map((c) => ({ label: c.name, value: c.id })),
+          ]}
+        />
+      </div>
+
       {/* Department Cards Grid */}
-      <Row gutter={[16, 16]}>
-        {departments.map((dept) => {
-          const menuItems: MenuProps['items'] = [
-            {
-              key: 'edit',
-              icon: <Pencil size={14} strokeWidth={1.8} />,
-              label: 'Edit department',
-              onClick: () => {
-                setEditingDepartment(dept);
-                setDrawerOpen(true);
-              },
-            },
-            {
-              key: 'delete',
-              icon: <Trash2 size={14} strokeWidth={1.8} />,
-              label: 'Remove department',
-              danger: true,
-              onClick: () => handleDeleteDepartment(dept),
-            },
-          ];
+      <Spin spinning={loading}>
+        {filteredDepartments.length === 0 && !loading ? (
+          <Card className={styles.card}>
+            <Empty description="No departments found" />
+          </Card>
+        ) : (
+          <Row gutter={[16, 16]}>
+            {filteredDepartments.map((dept, index) => {
+              const accentColor =
+                ACCENT_PALETTE[index % ACCENT_PALETTE.length];
+              const menuItems: MenuProps['items'] = [
+                {
+                  key: 'edit',
+                  icon: <Pencil size={14} strokeWidth={1.8} />,
+                  label: 'Edit department',
+                  onClick: () => {
+                    setEditingDepartment(dept);
+                    setDrawerOpen(true);
+                  },
+                },
+              ];
 
-          return (
-            <Col key={dept.key} xs={24} md={12} xl={8}>
-              <Card
-                className={styles.card}
-                style={{ borderTop: `3px solid ${dept.color}` }}
-                styles={{ body: { padding: '16px 18px' } }}
-              >
-                <div className={styles.cardTop}>
-                  <span
-                    className={styles.iconBox}
-                    style={{ backgroundColor: dept.iconBg, color: dept.color }}
+              return (
+                <Col key={dept.id} xs={24} md={12} xl={8}>
+                  <Card
+                    className={styles.card}
+                    style={{ borderTop: `3px solid ${accentColor}` }}
+                    styles={{ body: { padding: '16px 18px' } }}
                   >
-                    {DEPT_ICONS[dept.iconName]}
-                  </span>
-
-                  <div className={styles.cardTopRight}>
-                    <Tag className={styles.codeTag}>{dept.code}</Tag>
-                    <Tooltip title="Edit department">
-                      <CustomButton
-                        size="small"
-                        variant="ghost"
-                        aria-label={`Edit ${dept.name}`}
-                        icon={<Pencil size={14} strokeWidth={1.8} />}
-                        onClick={() => {
-                          setEditingDepartment(dept);
-                          setDrawerOpen(true);
+                    <div className={styles.cardTop}>
+                      <span
+                        className={styles.iconBox}
+                        style={{
+                          backgroundColor: `${accentColor}1f`,
+                          color: accentColor,
                         }}
-                      />
-                    </Tooltip>
-                    <Dropdown
-                      menu={{ items: menuItems }}
-                      trigger={['click']}
-                      placement="bottomRight"
-                    >
-                      <CustomButton
-                        size="small"
-                        variant="ghost"
-                        aria-label={`Actions for ${dept.name}`}
-                        icon={<MoreHorizontal size={15} strokeWidth={1.8} />}
-                      />
-                    </Dropdown>
-                  </div>
-                </div>
-
-                <div className={styles.deptName}>{dept.name}</div>
-                <div className={styles.deptManager}>
-                  Manager · {dept.managerName}
-                </div>
-
-                <div className={styles.statsGrid}>
-                  <div className={styles.statBox}>
-                    <div className={styles.statLabel}>Members</div>
-                    <div className={styles.statValue}>{dept.membersCount}</div>
-                  </div>
-                  <div className={styles.statBox}>
-                    <div className={styles.statLabel}>Projects</div>
-                    <div className={styles.statValue}>{dept.projectsCount}</div>
-                  </div>
-                  <div className={styles.statBox}>
-                    <div className={styles.statLabel}>Documents</div>
-                    <div className={styles.statValue}>{dept.documentsCount}</div>
-                  </div>
-                </div>
-
-                <div className={styles.cardFooter}>
-                  <Avatar.Group
-                    size={24}
-                    max={{
-                      count: 4,
-                      style: {
-                        backgroundColor: 'var(--bg-tag)',
-                        color: 'var(--text-secondary)',
-                        fontSize: 10,
-                      },
-                    }}
-                  >
-                    {dept.memberAvatars.map((m, idx) => (
-                      <Avatar
-                        key={`${dept.key}-${m.initials}-${idx}`}
-                        style={{ backgroundColor: m.color, fontSize: 10 }}
                       >
-                        {m.initials}
-                      </Avatar>
-                    ))}
-                  </Avatar.Group>
+                        <Cpu size={16} strokeWidth={1.8} />
+                      </span>
 
-                  <span className={styles.storageText}>
-                    {dept.storageGb} GB stored
-                  </span>
-                </div>
-              </Card>
-            </Col>
-          );
-        })}
-      </Row>
+                      <div className={styles.cardTopRight}>
+                        <Tag className={styles.codeTag}>{dept.code}</Tag>
+                        <Tooltip title="Edit department">
+                          <CustomButton
+                            size="small"
+                            variant="ghost"
+                            aria-label={`Edit ${dept.departmentName}`}
+                            icon={<Pencil size={14} strokeWidth={1.8} />}
+                            onClick={() => {
+                              setEditingDepartment(dept);
+                              setDrawerOpen(true);
+                            }}
+                          />
+                        </Tooltip>
+                        <Popconfirm
+                          title="Remove department"
+                          description={`Delete ${dept.departmentName}?`}
+                          okText="Delete"
+                          cancelText="Cancel"
+                          okButtonProps={{ danger: true }}
+                          onConfirm={() => void handleDeleteDepartment(dept)}
+                        >
+                          <Tooltip title="Remove department">
+                            <CustomButton
+                              size="small"
+                              variant="ghost"
+                              aria-label={`Delete ${dept.departmentName}`}
+                              icon={<Trash2 size={14} strokeWidth={1.8} />}
+                            />
+                          </Tooltip>
+                        </Popconfirm>
+                        <Dropdown
+                          menu={{ items: menuItems }}
+                          trigger={['click']}
+                          placement="bottomRight"
+                        >
+                          <CustomButton
+                            size="small"
+                            variant="ghost"
+                            aria-label={`Actions for ${dept.departmentName}`}
+                            icon={<MoreHorizontal size={15} strokeWidth={1.8} />}
+                          />
+                        </Dropdown>
+                      </div>
+                    </div>
+
+                    <div className={styles.deptName}>{dept.departmentName}</div>
+                    <div className={styles.deptManager}>
+                      {dept.companyResponse?.name
+                        ? `Company · ${dept.companyResponse.name}`
+                        : 'No company assigned'}
+                    </div>
+
+                    <div
+                      style={{
+                        fontSize: 'var(--font-size-sm)',
+                        color: 'var(--text-secondary)',
+                        marginTop: 8,
+                        minHeight: 36,
+                      }}
+                    >
+                      {dept.description || 'No description provided.'}
+                    </div>
+                  </Card>
+                </Col>
+              );
+            })}
+          </Row>
+        )}
+      </Spin>
 
       {/* Floating New / Edit Department Drawer */}
       <NewDepartmentDrawer
         open={drawerOpen}
         editingDepartment={editingDepartment}
-        availableCodes={departments.map((d) => d.code)}
+        companies={companies}
+        submitting={submitting}
         onClose={() => {
           setDrawerOpen(false);
           setEditingDepartment(null);

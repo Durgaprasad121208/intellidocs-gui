@@ -1,5 +1,1 @@
-export type {
-  DepartmentItem,
-  DepartmentMemberAvatar,
-  NewDepartmentFormValues,
-} from './department.types';
+export type { DepartmentItem, DepartmentFormValues } from './department.types';
