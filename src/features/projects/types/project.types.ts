@@ -1,3 +1,5 @@
+import type { ProjectRequest, ProjectResponse } from '@/lib/api';
+
 export type ProjectStage =
   | 'Onboarding'
   | 'In progress'
@@ -7,33 +9,8 @@ export type ProjectStage =
 export type ProjectPriority = 'Low' | 'Medium' | 'High' | 'Critical';
 export type ProjectViewMode = 'board' | 'list' | 'timeline';
 
-export interface ProjectJourneyStep {
-  code: string;
-  active?: boolean;
-  color?: string;
-}
+export type ProjectItem = ProjectResponse;
 
-export interface ProjectItem {
-  key: string;
-  code: string;
-  title: string;
-  client: string;
-  company: string;
-  stage: ProjectStage;
-  priority: ProjectPriority;
-  journey: ProjectJourneyStep[];
-  progress: number;
-  team: { initials: string; color: string }[];
-  filesCount: number;
-  dueDate: string;
-}
-
-export interface NewProjectFormValues {
-  code: string;
-  title: string;
-  client: string;
-  company: string;
-  priority: ProjectPriority;
-  stage: ProjectStage;
-  dueDate: string;
+export interface ProjectFormValues extends ProjectRequest {
+  companyId: string;
 }

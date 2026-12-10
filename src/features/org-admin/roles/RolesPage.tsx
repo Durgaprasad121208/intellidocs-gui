@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Card,
   Checkbox,
-  Empty,
   Form,
   Input,
   Pagination,
@@ -32,7 +31,7 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
-import { CustomButton, FloatingDrawer } from '@/components/ui';
+import { CustomButton, EmptyState, FloatingDrawer } from '@/components/ui';
 import { companyService, roleService, type CompanyResponse } from '@/lib/api';
 import { notify } from '@/lib/utils/notification';
 import type {
@@ -460,7 +459,12 @@ export const RolesPage: React.FC = () => {
           <div className={styles.rolesListWrap}>
             <Spin spinning={loading}>
               {roles.length === 0 && !loading ? (
-                <Empty description="No roles found" />
+                <EmptyState
+                  compact
+                  icon={<ShieldCheck size={18} strokeWidth={1.8} />}
+                  title="No roles found"
+                  description="Create a role to configure permissions."
+                />
               ) : (
                 <div className={styles.roleList}>
                   {roles.map((role) => {

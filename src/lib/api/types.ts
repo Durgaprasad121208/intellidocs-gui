@@ -163,16 +163,28 @@ export interface EmployeeInfoResponse {
    Projects
    ========================================================================== */
 export interface ProjectRequest {
+  code?: string;
   name: string;
+  client?: string;
   description?: string;
+  stage?: string;
+  priority?: string;
+  progress?: number;
   startDate?: string;
   endDate?: string;
 }
 
 export interface ProjectResponse {
   id: string;
+  code?: string;
   name: string;
+  client?: string;
   description?: string;
+  companyId?: string;
+  companyName?: string;
+  stage?: string;
+  priority?: string;
+  progress?: number;
   startDate?: string;
   endDate?: string;
 }

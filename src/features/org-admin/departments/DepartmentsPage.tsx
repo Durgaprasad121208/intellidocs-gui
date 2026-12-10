@@ -5,7 +5,6 @@ import {
   Card,
   Col,
   Dropdown,
-  Empty,
   Input,
   Popconfirm,
   Row,
@@ -25,7 +24,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import { CustomButton } from '@/components/ui';
+import { CustomButton, EmptyState } from '@/components/ui';
 import { companyService, departmentService, type CompanyResponse } from '@/lib/api';
 import { notify } from '@/lib/utils/notification';
 import type { DepartmentFormValues, DepartmentItem } from './types';
@@ -232,7 +231,24 @@ export const DepartmentsPage: React.FC = () => {
       <Spin spinning={loading}>
         {filteredDepartments.length === 0 && !loading ? (
           <Card className={styles.card}>
-            <Empty description="No departments found" />
+            <EmptyState
+              icon={<Building2 size={20} strokeWidth={1.8} />}
+              title="No departments found"
+              description="Create a department to organize projects, documents, and handovers."
+              action={
+                <CustomButton
+                  size="small"
+                  variant="primary"
+                  icon={<Plus size={14} />}
+                  onClick={() => {
+                    setEditingDepartment(null);
+                    setDrawerOpen(true);
+                  }}
+                >
+                  New department
+                </CustomButton>
+              }
+            />
           </Card>
         ) : (
           <Row gutter={[16, 16]}>

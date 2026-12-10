@@ -35,6 +35,7 @@ export const API_ENDPOINTS = {
   },
 
   PROJECTS: {
+    BASE: '/projects',
     BY_COMPANY: (companyId: string) => `/projects/company/${companyId}`,
     BY_ID: (projectId: string) => `/projects/${projectId}`,
   },

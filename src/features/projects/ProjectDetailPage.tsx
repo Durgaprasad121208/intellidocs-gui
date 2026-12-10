@@ -1,88 +1,64 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
-import { Card, Col, Row, Table, Tabs, Tag } from 'antd';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Card,
+  Col,
+  Form,
+  Input,
+  Popconfirm,
+  Row,
+  Select,
+  Spin,
+  Table,
+  Tabs,
+  Tag,
+  Tooltip,
+  Upload,
+} from 'antd';
 import type { ColumnsType } from 'antd/es/table';
+import type { UploadFile } from 'antd/es/upload/interface';
 import {
   ArrowLeft,
   ArrowRightLeft,
+  Building2,
   Calendar,
-  Check,
-  Code2,
-  Compass,
-  Cpu,
-  FileSpreadsheet,
+  ExternalLink,
   FileText,
   FolderKanban,
-  Gauge,
-  MoreHorizontal,
-  Pencil,
+  RefreshCw,
   Send,
   Sparkles,
-  Upload,
+  Trash2,
+  Upload as UploadIcon,
   UserPlus,
   Users,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { CustomButton } from '@/components/ui';
-import { notify } from '@/lib/utils/notification';
-import { INITIAL_PROJECTS } from './data/projectsData';
+import { CustomButton, EmptyState, FloatingDrawer } from '@/components/ui';
 import {
-  DOCUMENT_VERSION_HISTORIES,
-  PROJECT_DETAIL_STAGES,
-  PROJECT_FILES_DATA,
-  PROJECT_RECENT_ACTIVITY,
-  PROJECT_TEAM_MEMBERS,
-  ProjectActivityItem,
-  ProjectFileRow,
-} from './data/projectDetailData';
-import { PromoteProjectModal } from './components/PromoteProjectModal';
+  departmentService,
+  projectDepartmentService,
+  projectDocumentService,
+  projectHandoverService,
+  projectService,
+  userService,
+  type DepartmentResponse,
+  type EmployeeInfoResponse,
+  type ProjectDepartmentResponse,
+  type ProjectDocumentsResponse,
+  type ProjectHandoverResponse,
+  type ProjectResponse,
+  type UserResponse,
+} from '@/lib/api';
+import { ROUTES } from '@/constants/routes';
+import { notify } from '@/lib/utils/notification';
 import { VersionHistoryTab } from './components/VersionHistoryTab';
 import {
   FileAiSplitDrawer,
-  SplitDrawerFileTarget,
+  type SplitDrawerFileTarget,
 } from './components/FileAiSplitDrawer';
 import styles from './ProjectDetailPage.module.css';
-
-const FILE_ICON_MAP: Record<
-  ProjectFileRow['fileType'],
-  { icon: React.ReactNode; bg: string; color: string }
-> = {
-  pdf: {
-    icon: <FileText size={14} strokeWidth={1.8} />,
-    bg: 'rgba(180, 35, 24, 0.10)',
-    color: '#b42318',
-  },
-  doc: {
-    icon: <FileText size={14} strokeWidth={1.8} />,
-    bg: 'rgba(63, 107, 42, 0.12)',
-    color: '#3f6b2a',
-  },
-  sheet: {
-    icon: <FileSpreadsheet size={14} strokeWidth={1.8} />,
-    bg: 'rgba(21, 127, 61, 0.12)',
-    color: '#157f3d',
-  },
-  plc: {
-    icon: <Cpu size={14} strokeWidth={1.8} />,
-    bg: 'rgba(180, 35, 24, 0.10)',
-    color: '#b42318',
-  },
-  cad: {
-    icon: <Compass size={14} strokeWidth={1.8} />,
-    bg: 'rgba(161, 92, 7, 0.12)',
-    color: '#a15c07',
-  },
-};
-
-const ACTIVITY_ICON_MAP: Record<ProjectActivityItem['iconName'], React.ReactNode> = {
-  upload: <Upload size={12} strokeWidth={1.8} />,
-  users: <Users size={12} strokeWidth={1.8} />,
-  check: <Check size={12} strokeWidth={2} />,
-  code: <Code2 size={12} strokeWidth={1.8} />,
-  edit: <Pencil size={12} strokeWidth={1.8} />,
-  send: <Send size={12} strokeWidth={1.8} />,
-};
 
 export interface ProjectDetailPageProps {
   projectCode: string;
@@ -92,503 +68,930 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   projectCode,
 }) => {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState('overview');
-  const [promoteOpen, setPromoteOpen] = useState(false);
-  const [selectedFile, setSelectedFile] = useState<SplitDrawerFileTarget | null>(
-    null
-  );
+  const [project, setProject] = useState<ProjectResponse | null>(null);
+  const [projectDept, setProjectDept] =
+    useState<ProjectDepartmentResponse | null>(null);
+  const [documents, setDocuments] = useState<ProjectDocumentsResponse[]>([]);
+  const [handovers, setHandovers] = useState<ProjectHandoverResponse[]>([]);
+  const [departments, setDepartments] = useState<DepartmentResponse[]>([]);
+  const [allUsers, setAllUsers] = useState<UserResponse[]>([]);
 
-  const openFileWithAi = (record: ProjectFileRow) => {
-    const history = DOCUMENT_VERSION_HISTORIES.find(
-      (d) => d.fileKey === record.key
-    );
-    setSelectedFile({
-      fileKey: record.key,
-      fileName: record.name,
-      dept: record.dept,
-      version: record.version,
-      lines: history?.versions[0]?.lines ?? [
-        `${record.name} (${record.version})`,
-        `Department: ${record.dept}`,
-        `Metadata: ${record.meta}`,
-      ],
-    });
-  };
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
 
-  const project = useMemo(() => {
-    const decoded = decodeURIComponent(projectCode);
-    return (
-      INITIAL_PROJECTS.find(
-        (p) => p.code.toLowerCase() === decoded.toLowerCase()
-      ) ?? INITIAL_PROJECTS[1]
-    );
+  const [deptDrawerOpen, setDeptDrawerOpen] = useState(false);
+  const [empDrawerOpen, setEmpDrawerOpen] = useState(false);
+  const [uploadDrawerOpen, setUploadDrawerOpen] = useState(false);
+  const [handoverDrawerOpen, setHandoverDrawerOpen] = useState(false);
+  const [selectedFileForAi, setSelectedFileForAi] =
+    useState<SplitDrawerFileTarget | null>(null);
+
+  const [fileList, setFileList] = useState<UploadFile[]>([]);
+  const [deptForm] = Form.useForm<{
+    departmentId: string;
+    employeeIds?: string[];
+  }>();
+  const [empForm] = Form.useForm<{ employeeIds: string[] }>();
+  const [uploadForm] = Form.useForm<{
+    documentName: string;
+    description?: string;
+  }>();
+  const [handoverForm] = Form.useForm<{
+    fromProjectDepartmentId: string;
+    toProjectDepartmentId: string;
+    remarks?: string;
+  }>();
+
+  const loadProjectBundle = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [projRes, deptsRes, usersRes, handoversRes] = await Promise.all([
+        projectService.getById(projectCode),
+        departmentService.getAll(),
+        userService.getAll(),
+        projectHandoverService
+          .getByProject(projectCode)
+          .catch(() => ({ data: [] as ProjectHandoverResponse[] })),
+      ]);
+
+      setProject(projRes?.data ?? null);
+      setDepartments(Array.isArray(deptsRes?.data) ? deptsRes.data : []);
+      setAllUsers(Array.isArray(usersRes?.data) ? usersRes.data : []);
+      setHandovers(Array.isArray(handoversRes?.data) ? handoversRes.data : []);
+
+      try {
+        const pdRes = await projectDepartmentService.getByProject(projectCode);
+        const pd = Array.isArray(pdRes?.data) ? (pdRes.data[0] ?? null) : null;
+        setProjectDept(pd);
+        if (pd?.departmentInfoResponse?.id) {
+          const docsRes = await projectDocumentService.getByDepartment(
+            pd.departmentInfoResponse.id
+          );
+          setDocuments(Array.isArray(docsRes?.data) ? docsRes.data : []);
+        } else {
+          setDocuments([]);
+        }
+      } catch {
+        setProjectDept(null);
+        setDocuments([]);
+      }
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to load project details'
+      );
+    } finally {
+      setLoading(false);
+    }
   }, [projectCode]);
 
-  const fileColumns: ColumnsType<ProjectFileRow> = [
-    {
-      title: 'Name',
-      key: 'name',
-      render: (_, record) => {
-        const meta = FILE_ICON_MAP[record.fileType];
-        return (
-          <div className={styles.fileCell}>
-            <span
-              className={styles.fileIcon}
-              style={{ backgroundColor: meta.bg, color: meta.color }}
-            >
-              {meta.icon}
-            </span>
-            <div>
-              <div className={styles.fileName}>{record.name}</div>
-              <div className={styles.fileMeta}>{record.meta}</div>
-            </div>
-          </div>
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      projectService.getById(projectCode),
+      departmentService.getAll(),
+      userService.getAll(),
+      projectHandoverService
+        .getByProject(projectCode)
+        .catch(() => ({ data: [] as ProjectHandoverResponse[] })),
+    ])
+      .then(async ([projRes, deptsRes, usersRes, handoversRes]) => {
+        if (!active) return;
+        setProject(projRes?.data ?? null);
+        setDepartments(Array.isArray(deptsRes?.data) ? deptsRes.data : []);
+        setAllUsers(Array.isArray(usersRes?.data) ? usersRes.data : []);
+        setHandovers(
+          Array.isArray(handoversRes?.data) ? handoversRes.data : []
         );
-      },
-    },
+
+        try {
+          const pdRes =
+            await projectDepartmentService.getByProject(projectCode);
+          if (!active) return;
+          const pd = Array.isArray(pdRes?.data)
+            ? (pdRes.data[0] ?? null)
+            : null;
+          setProjectDept(pd);
+          if (pd?.departmentInfoResponse?.id) {
+            const docsRes = await projectDocumentService.getByDepartment(
+              pd.departmentInfoResponse.id
+            );
+            if (!active) return;
+            setDocuments(Array.isArray(docsRes?.data) ? docsRes.data : []);
+          }
+        } catch {
+          if (active) {
+            setProjectDept(null);
+            setDocuments([]);
+          }
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        notify.error(
+          err instanceof Error ? err.message : 'Failed to load project details'
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [projectCode]);
+
+  const handleAssignDepartment = async (values: {
+    departmentId: string;
+    employeeIds?: string[];
+  }) => {
+    setSubmitting(true);
+    try {
+      await projectDepartmentService.create({
+        projectId: projectCode,
+        departmentId: values.departmentId,
+        employeeIds: values.employeeIds,
+      });
+      notify.success('Department assigned to project.');
+      setDeptDrawerOpen(false);
+      deptForm.resetFields();
+      await loadProjectBundle();
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to assign department'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleAddEmployees = async (values: { employeeIds: string[] }) => {
+    if (!projectDept) return;
+    setSubmitting(true);
+    try {
+      await projectDepartmentService.addEmployees(projectDept.id, {
+        employeeIds: values.employeeIds,
+      });
+      notify.success('Employees assigned to project department.');
+      setEmpDrawerOpen(false);
+      empForm.resetFields();
+      await loadProjectBundle();
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to assign employees'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRemoveEmployee = async (employeeId: string) => {
+    if (!projectDept) return;
+    try {
+      await projectDepartmentService.removeEmployees(projectDept.id, {
+        employeeIds: [employeeId],
+      });
+      notify.success('Employee removed from project department.');
+      await loadProjectBundle();
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to remove employee'
+      );
+    }
+  };
+
+  const handleUploadDocument = async (values: {
+    documentName: string;
+    description?: string;
+  }) => {
+    if (!projectDept) {
+      notify.warning('Assign a department to this project first.');
+      return;
+    }
+    const rawFile = fileList[0]?.originFileObj;
+    if (!rawFile) {
+      notify.warning('Please select a file to upload.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await projectDocumentService.upload({
+        projectDepartmentId: projectDept.id,
+        documentName: values.documentName.trim(),
+        documentUrl: rawFile,
+        description: values.description?.trim() || undefined,
+      });
+      notify.success('Document uploaded.');
+      setUploadDrawerOpen(false);
+      uploadForm.resetFields();
+      setFileList([]);
+      await loadProjectBundle();
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to upload document'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteDocument = async (docId: string) => {
+    try {
+      await projectDocumentService.remove(docId);
+      setDocuments((prev) => prev.filter((d) => d.id !== docId));
+      notify.success('Document deleted.');
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to delete document'
+      );
+    }
+  };
+
+  const handleCreateHandover = async (values: {
+    fromProjectDepartmentId: string;
+    toProjectDepartmentId: string;
+    remarks?: string;
+  }) => {
+    setSubmitting(true);
+    try {
+      await projectHandoverService.create({
+        projectId: projectCode,
+        fromProjectDepartmentId: values.fromProjectDepartmentId,
+        toProjectDepartmentId: values.toProjectDepartmentId,
+        remarks: values.remarks?.trim() || undefined,
+      });
+      notify.success('Project handover recorded.');
+      setHandoverDrawerOpen(false);
+      handoverForm.resetFields();
+      await loadProjectBundle();
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to create handover'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteHandover = async (id: string) => {
+    try {
+      await projectHandoverService.remove(id);
+      setHandovers((prev) => prev.filter((h) => h.id !== id));
+      notify.success('Handover deleted.');
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to delete handover'
+      );
+    }
+  };
+
+  const documentColumns: ColumnsType<ProjectDocumentsResponse> = [
     {
-      title: 'Dept',
-      dataIndex: 'dept',
-      key: 'dept',
-      render: (dept: string) => <Tag className={styles.deptTag}>{dept}</Tag>,
-    },
-    {
-      title: 'Version',
-      dataIndex: 'version',
-      key: 'version',
-      render: (ver: string) => <Tag style={{ borderRadius: 9999 }}>{ver}</Tag>,
-    },
-    {
-      title: 'Last change',
-      key: 'lastChange',
+      title: 'Document',
+      key: 'documentName',
       render: (_, record) => (
-        <div className={styles.authorCell}>
-          <span
-            className={styles.authorAvatar}
-            style={{ backgroundColor: record.authorColor }}
-          >
-            {record.authorInitials}
-          </span>
-          <span>{record.lastChange}</span>
-        </div>
+        <span
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 8,
+            fontWeight: 500,
+          }}
+        >
+          <FileText size={15} color="var(--color-primary)" />
+          {record.documentName}
+        </span>
       ),
     },
     {
-      title: 'Client',
-      dataIndex: 'clientStatus',
-      key: 'clientStatus',
-      render: (status: string) =>
-        status === '—' ? (
-          <span style={{ color: 'var(--text-secondary)' }}>—</span>
-        ) : (
-          <Tag color="success" style={{ borderRadius: 9999 }}>
-            {status}
-          </Tag>
-        ),
+      title: 'Description',
+      dataIndex: 'description',
+      key: 'description',
+      render: (desc?: string) => desc || '—',
+    },
+    {
+      title: 'Actions',
+      key: 'actions',
+      align: 'right',
+      width: 140,
+      render: (_, record) => (
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          {record.documentUrl && (
+            <Tooltip title="Open file">
+              <CustomButton
+                size="small"
+                variant="ghost"
+                icon={<ExternalLink size={14} />}
+                onClick={() => window.open(record.documentUrl, '_blank')}
+              />
+            </Tooltip>
+          )}
+          <Tooltip title="Inspect with AI">
+            <CustomButton
+              size="small"
+              variant="ghost"
+              icon={<Sparkles size={14} />}
+              onClick={() =>
+                setSelectedFileForAi({
+                  fileKey: record.id,
+                  fileName: record.documentName,
+                  dept:
+                    projectDept?.departmentInfoResponse?.name ?? 'Department',
+                  version: 'Live',
+                  lines: [
+                    `Document: ${record.documentName}`,
+                    record.description
+                      ? `Description: ${record.description}`
+                      : 'No description provided.',
+                  ],
+                })
+              }
+            />
+          </Tooltip>
+          <Popconfirm
+            title="Delete document"
+            description={`Delete ${record.documentName}?`}
+            okText="Delete"
+            cancelText="Cancel"
+            okButtonProps={{ danger: true }}
+            onConfirm={() => void handleDeleteDocument(record.id)}
+          >
+            <Tooltip title="Delete">
+              <CustomButton
+                size="small"
+                variant="ghost"
+                icon={<Trash2 size={14} />}
+              />
+            </Tooltip>
+          </Popconfirm>
+        </div>
+      ),
     },
   ];
 
-  const filesTableBlock = (
-    <section className={styles.tableSection}>
-      <div className={styles.sectionHeader}>
-        <h2 className={styles.sectionTitle}>Files</h2>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+  const handoverColumns: ColumnsType<ProjectHandoverResponse> = [
+    {
+      title: 'From department',
+      dataIndex: 'fromDepartmentName',
+      key: 'fromDepartmentName',
+      render: (val?: string) => <Tag>{val || '—'}</Tag>,
+    },
+    {
+      title: 'To department',
+      dataIndex: 'toDepartmentName',
+      key: 'toDepartmentName',
+      render: (val?: string) => <Tag color="success">{val || '—'}</Tag>,
+    },
+    {
+      title: 'Remarks',
+      dataIndex: 'remarks',
+      key: 'remarks',
+      render: (val?: string) => val || '—',
+    },
+    {
+      title: 'Actions',
+      key: 'actions',
+      align: 'right',
+      width: 80,
+      render: (_, record) => (
+        <Popconfirm
+          title="Delete handover"
+          okText="Delete"
+          cancelText="Cancel"
+          okButtonProps={{ danger: true }}
+          onConfirm={() => void handleDeleteHandover(record.id)}
+        >
+          <CustomButton size="small" variant="ghost" icon={<Trash2 size={14} />} />
+        </Popconfirm>
+      ),
+    },
+  ];
+
+  const assignedEmployees: EmployeeInfoResponse[] = useMemo(
+    () => projectDept?.employeeInfoResponse ?? [],
+    [projectDept]
+  );
+
+  return (
+    <div className={styles.page}>
+      <div className={styles.topBar}>
+        <CustomButton
+          variant="ghost"
+          icon={<ArrowLeft size={15} />}
+          onClick={() => router.push(ROUTES.PROJECTS.LIST)}
+        >
+          Back to projects
+        </CustomButton>
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <CustomButton
-            size="small"
-            variant="ai-outline"
-            icon={<Sparkles size={14} strokeWidth={1.8} />}
-            onClick={() => router.push('/ai-studio')}
+            variant="default"
+            icon={<RefreshCw size={15} />}
+            loading={loading}
+            onClick={() => void loadProjectBundle()}
           >
-            Create with AI
+            Refresh
           </CustomButton>
           <CustomButton
-            size="small"
-            variant="primary"
-            icon={<Upload size={14} strokeWidth={1.8} />}
-            onClick={() => notify.info('Upload file dialog ready.')}
+            variant="default"
+            icon={<UploadIcon size={15} />}
+            disabled={!projectDept}
+            onClick={() => setUploadDrawerOpen(true)}
           >
-            Upload
+            Upload document
+          </CustomButton>
+          <CustomButton
+            variant="primary"
+            icon={<Send size={15} />}
+            onClick={() => {
+              if (projectDept) {
+                handoverForm.setFieldValue(
+                  'fromProjectDepartmentId',
+                  projectDept.id
+                );
+              }
+              setHandoverDrawerOpen(true);
+            }}
+          >
+            New handover
           </CustomButton>
         </div>
       </div>
 
-      <Table<ProjectFileRow>
-        columns={fileColumns}
-        dataSource={PROJECT_FILES_DATA}
-        pagination={false}
-        size="small"
-        scroll={{ x: 'max-content' }}
-        className={styles.filesTable}
-        onRow={(record) => ({
-          onClick: () => openFileWithAi(record),
-          style: { cursor: 'pointer' },
-        })}
-      />
-    </section>
-  );
+      <Spin spinning={loading}>
+        {project ? (
+          <>
+            <Card className={styles.card} styles={{ body: { padding: '18px 20px' } }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  flexWrap: 'wrap',
+                  gap: 12,
+                }}
+              >
+                <div>
+                  <Tag icon={<FolderKanban size={12} />} style={{ borderRadius: 9999 }}>
+                    {projectDept?.departmentInfoResponse?.name ??
+                      'No department assigned'}
+                  </Tag>
+                  <h1 className={styles.projectTitle} style={{ marginTop: 8 }}>
+                    {project.code ? `${project.code} · ` : ''}
+                    {project.name}
+                  </h1>
+                  <p style={{ color: 'var(--text-secondary)', margin: '4px 0 0' }}>
+                    {project.client ? `${project.client} · ` : ''}
+                    {project.description || 'No description provided.'}
+                  </p>
+                </div>
 
-  const overviewContent = (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* KPI Row */}
-      <Row gutter={[14, 14]}>
-        <Col xs={24} sm={12} xl={6}>
-          <Card className={styles.card} styles={{ body: { padding: '12px 14px' } }}>
-            <div className={styles.kpiTop}>
-              <div>
-                <div className={styles.kpiLabel}>Progress</div>
-                <div className={styles.kpiValue}>{project.progress}%</div>
-              </div>
-              <span
-                className={styles.kpiIconBox}
-                style={{ backgroundColor: 'rgba(63, 107, 42, 0.12)', color: '#3f6b2a' }}
-              >
-                <Gauge size={16} strokeWidth={1.8} />
-              </span>
-            </div>
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} xl={6}>
-          <Card className={styles.card} styles={{ body: { padding: '12px 14px' } }}>
-            <div className={styles.kpiTop}>
-              <div>
-                <div className={styles.kpiLabel}>Files</div>
-                <div className={styles.kpiValue}>24</div>
-              </div>
-              <span
-                className={styles.kpiIconBox}
-                style={{ backgroundColor: 'rgba(124, 58, 237, 0.10)', color: '#7c3aed' }}
-              >
-                <FileText size={16} strokeWidth={1.8} />
-              </span>
-            </div>
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} xl={6}>
-          <Card className={styles.card} styles={{ body: { padding: '12px 14px' } }}>
-            <div className={styles.kpiTop}>
-              <div>
-                <div className={styles.kpiLabel}>Open client revisions</div>
-                <div className={styles.kpiValue}>1</div>
-              </div>
-              <span
-                className={styles.kpiIconBox}
-                style={{ backgroundColor: 'rgba(161, 92, 7, 0.12)', color: '#a15c07' }}
-              >
-                <Send size={16} strokeWidth={1.8} />
-              </span>
-            </div>
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} xl={6}>
-          <Card className={styles.card} styles={{ body: { padding: '12px 14px' } }}>
-            <div className={styles.kpiTop}>
-              <div>
-                <div className={styles.kpiLabel}>Days to due date</div>
-                <div className={styles.kpiValue}>40</div>
-              </div>
-              <span
-                className={styles.kpiIconBox}
-                style={{ backgroundColor: 'rgba(124, 58, 237, 0.10)', color: '#7c3aed' }}
-              >
-                <Calendar size={16} strokeWidth={1.8} />
-              </span>
-            </div>
-          </Card>
-        </Col>
-      </Row>
-
-      {/* Main Split */}
-      <Row gutter={[16, 16]}>
-        <Col xs={24} lg={16}>
-          {filesTableBlock}
-        </Col>
-
-        <Col xs={24} lg={8}>
-          <div className={styles.rightStack}>
-            <Card className={styles.card} styles={{ body: { padding: '16px 18px' } }}>
-              <div className={styles.sectionHeader} style={{ marginBottom: 12 }}>
-                <h2 className={styles.sectionTitle}>Recent activity</h2>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('activity')}
+                <div
                   style={{
-                    background: 'transparent',
-                    border: 'none',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
                     color: 'var(--text-secondary)',
-                    fontSize: 'var(--font-size-xs)',
-                    cursor: 'pointer',
+                    fontSize: 'var(--font-size-sm)',
                   }}
                 >
-                  Full log
-                </button>
-              </div>
-
-              <div className={styles.activityList}>
-                {PROJECT_RECENT_ACTIVITY.map((act) => (
-                  <div key={act.id} className={styles.activityItem}>
-                    <span className={styles.activityIcon}>
-                      {ACTIVITY_ICON_MAP[act.iconName]}
-                    </span>
-                    <div>
-                      <div className={styles.activityText}>{act.text}</div>
-                      <div className={styles.activitySub}>{act.subtext}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Card>
-
-            <Card className={styles.card} styles={{ body: { padding: '16px 18px' } }}>
-              <div className={styles.sectionHeader} style={{ marginBottom: 12 }}>
-                <h2 className={styles.sectionTitle}>Team</h2>
-                <CustomButton
-                  size="small"
-                  variant="default"
-                  icon={<UserPlus size={13} strokeWidth={1.8} />}
-                  onClick={() => notify.info('Assign team dialog ready.')}
-                >
-                  Assign
-                </CustomButton>
-              </div>
-
-              <div className={styles.teamList}>
-                {PROJECT_TEAM_MEMBERS.map((member) => (
-                  <div key={member.id} className={styles.teamRow}>
-                    <div className={styles.teamLeft}>
-                      <span
-                        className={styles.teamAvatar}
-                        style={{ backgroundColor: member.color }}
-                      >
-                        {member.initials}
-                      </span>
-                      <div>
-                        <div className={styles.teamName}>{member.name}</div>
-                        <div className={styles.teamRole}>{member.role}</div>
-                      </div>
-                    </div>
-                    <Tag className={styles.deptTag}>{member.dept}</Tag>
-                  </div>
-                ))}
-              </div>
-            </Card>
-          </div>
-        </Col>
-      </Row>
-    </div>
-  );
-
-  const tabItems = [
-    { key: 'overview', label: 'Overview', children: overviewContent },
-    { key: 'files', label: 'Files · 24', children: filesTableBlock },
-    {
-      key: 'versions',
-      label: 'Version history',
-      children: <VersionHistoryTab />,
-    },
-    {
-      key: 'ai',
-      label: 'AI Doc Studio',
-      children: (
-        <Card className={styles.card} styles={{ body: { padding: '20px' } }}>
-          <h3 className={styles.sectionTitle} style={{ marginBottom: 6 }}>
-            AI Doc Studio for {project.code}
-          </h3>
-          <p className={styles.projectMeta}>
-            Generate FDS, FAT, SAT, and Control Philosophy drafts from project P&amp;IDs and I/O lists.
-          </p>
-          <CustomButton
-            variant="ai"
-            icon={<Sparkles size={15} strokeWidth={1.8} />}
-            onClick={() => router.push('/ai-studio')}
-          >
-            Open in AI Doc Studio
-          </CustomButton>
-        </Card>
-      ),
-    },
-    {
-      key: 'team',
-      label: `Team · ${PROJECT_TEAM_MEMBERS.length}`,
-      children: (
-        <Card className={styles.card} styles={{ body: { padding: '16px 18px' } }}>
-          <div className={styles.teamList}>
-            {PROJECT_TEAM_MEMBERS.map((member) => (
-              <div key={member.id} className={styles.teamRow}>
-                <div className={styles.teamLeft}>
-                  <span
-                    className={styles.teamAvatar}
-                    style={{ backgroundColor: member.color }}
-                  >
-                    {member.initials}
+                  <Calendar size={15} />
+                  <span>
+                    {project.startDate || '—'} → {project.endDate || '—'}
                   </span>
-                  <div>
-                    <div className={styles.teamName}>{member.name}</div>
-                    <div className={styles.teamRole}>{member.role}</div>
-                  </div>
-                </div>
-                <Tag className={styles.deptTag}>{member.dept}</Tag>
-              </div>
-            ))}
-          </div>
-        </Card>
-      ),
-    },
-    {
-      key: 'activity',
-      label: 'Activity log',
-      children: (
-        <Card className={styles.card} styles={{ body: { padding: '16px 18px' } }}>
-          <div className={styles.activityList}>
-            {PROJECT_RECENT_ACTIVITY.map((act) => (
-              <div key={act.id} className={styles.activityItem}>
-                <span className={styles.activityIcon}>
-                  {ACTIVITY_ICON_MAP[act.iconName]}
-                </span>
-                <div>
-                  <div className={styles.activityText}>{act.text}</div>
-                  <div className={styles.activitySub}>{act.subtext}</div>
                 </div>
               </div>
-            ))}
-          </div>
-        </Card>
-      ),
-    },
-  ];
+            </Card>
 
-  return (
-    <div className={styles.page}>
-      <button
-        type="button"
-        onClick={() => router.push('/projects')}
-        className={styles.backLink}
-      >
-        <ArrowLeft size={14} strokeWidth={1.8} />
-        Back to Projects
-      </button>
+            <Tabs
+              defaultActiveKey="overview"
+              items={[
+                {
+                  key: 'overview',
+                  label: 'Overview & Department',
+                  children: (
+                    <Row gutter={[16, 16]}>
+                      <Col xs={24} lg={12}>
+                        <Card
+                          className={styles.card}
+                          styles={{ body: { padding: '16px 18px' } }}
+                        >
+                          <div
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              marginBottom: 12,
+                            }}
+                          >
+                            <h3 style={{ margin: 0, fontWeight: 600 }}>
+                              Assigned Department
+                            </h3>
+                            <CustomButton
+                              size="small"
+                              variant="default"
+                              onClick={() => setDeptDrawerOpen(true)}
+                            >
+                              {projectDept ? 'Change' : 'Assign department'}
+                            </CustomButton>
+                          </div>
 
-      {/* Top Project Summary Card */}
-      <Card className={styles.card} styles={{ body: { padding: '18px 20px' } }}>
-        <div className={styles.summaryTop}>
-          <div className={styles.summaryLeft}>
-            <span className={styles.projectIconBox}>
-              <FolderKanban size={20} strokeWidth={1.8} />
-            </span>
-            <div>
-              <div className={styles.badgeRow}>
-                <span className={styles.projectCode}>{project.code}</span>
-                <Tag color="success" style={{ borderRadius: 9999, margin: 0 }}>
-                  • {project.stage}
-                </Tag>
-                <Tag color="purple" style={{ borderRadius: 9999, margin: 0 }}>
-                  {project.priority} priority
-                </Tag>
-              </div>
+                          {projectDept?.departmentInfoResponse ? (
+                            <div>
+                              <Tag color="success">
+                                {projectDept.departmentInfoResponse.name}
+                              </Tag>
+                              <div style={{ fontWeight: 600, marginTop: 8 }}>
+                                {projectDept.departmentInfoResponse.name}
+                              </div>
+                            </div>
+                          ) : (
+                            <EmptyState
+                              compact
+                              icon={<Building2 size={18} strokeWidth={1.8} />}
+                              title="No department assigned yet"
+                              description="Assign a department to organize files, assign team members, and manage handovers."
+                              action={
+                                <CustomButton
+                                  size="small"
+                                  variant="primary"
+                                  onClick={() => setDeptDrawerOpen(true)}
+                                >
+                                  Assign department
+                                </CustomButton>
+                              }
+                            />
+                          )}
+                        </Card>
+                      </Col>
 
-              <h1 className={styles.projectTitle}>{project.title}</h1>
-              <p className={styles.projectMeta}>
-                Client · {project.client} · Company · {project.company} · Due{' '}
-                {project.dueDate}
-              </p>
+                      <Col xs={24} lg={12}>
+                        <Card
+                          className={styles.card}
+                          styles={{ body: { padding: '16px 18px' } }}
+                        >
+                          <div
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              marginBottom: 12,
+                            }}
+                          >
+                            <h3 style={{ margin: 0, fontWeight: 600 }}>
+                              <Users size={15} style={{ marginRight: 6 }} />
+                              Assigned Employees ({assignedEmployees.length})
+                            </h3>
+                            <CustomButton
+                              size="small"
+                              variant="primary"
+                              icon={<UserPlus size={13} />}
+                              disabled={!projectDept}
+                              onClick={() => setEmpDrawerOpen(true)}
+                            >
+                              Add employees
+                            </CustomButton>
+                          </div>
 
-              <div className={styles.tagRow}>
-                <Tag className={styles.specTag}>Water</Tag>
-                <Tag className={styles.specTag}>Siemens S7-1500</Tag>
-                <Tag className={styles.specTag}>WinCC Unified</Tag>
-                <Tag className={styles.specTag}>120 MLD</Tag>
-              </div>
-            </div>
-          </div>
+                          {assignedEmployees.length === 0 ? (
+                            <EmptyState
+                              compact
+                              icon={<Users size={18} strokeWidth={1.8} />}
+                              title="No employees assigned"
+                              description={
+                                projectDept
+                                  ? 'Add engineers or reviewers to collaborate on this project.'
+                                  : 'Assign a department first, then add team members.'
+                              }
+                              action={
+                                projectDept ? (
+                                  <CustomButton
+                                    size="small"
+                                    variant="primary"
+                                    icon={<UserPlus size={13} />}
+                                    onClick={() => setEmpDrawerOpen(true)}
+                                  >
+                                    Add employees
+                                  </CustomButton>
+                                ) : undefined
+                              }
+                            />
+                          ) : (
+                            <div
+                              style={{
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: 8,
+                              }}
+                            >
+                              {assignedEmployees.map((emp) => (
+                                <div
+                                  key={emp.id}
+                                  style={{
+                                    display: 'flex',
+                                    justifyContent: 'space-between',
+                                    alignItems: 'center',
+                                    padding: '8px 10px',
+                                    borderRadius: 'var(--radius-sm)',
+                                    border: '1px solid var(--border-color-light)',
+                                  }}
+                                >
+                                  <span>
+                                    {emp.firstName} {emp.lastName}
+                                  </span>
+                                  <Popconfirm
+                                    title="Remove employee?"
+                                    onConfirm={() =>
+                                      void handleRemoveEmployee(emp.id)
+                                    }
+                                  >
+                                    <CustomButton
+                                      size="small"
+                                      variant="ghost"
+                                      icon={<Trash2 size={13} />}
+                                    />
+                                  </Popconfirm>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </Card>
+                      </Col>
+                    </Row>
+                  ),
+                },
+                {
+                  key: 'documents',
+                  label: `Documents (${documents.length})`,
+                  children: (
+                    <Card className={styles.card} styles={{ body: { padding: 0 } }}>
+                      <Table<ProjectDocumentsResponse>
+                        rowKey="id"
+                        columns={documentColumns}
+                        dataSource={documents}
+                        size="small"
+                        pagination={false}
+                      />
+                    </Card>
+                  ),
+                },
+                {
+                  key: 'handovers',
+                  label: `Handovers (${handovers.length})`,
+                  children: (
+                    <Card className={styles.card} styles={{ body: { padding: 0 } }}>
+                      <Table<ProjectHandoverResponse>
+                        rowKey="id"
+                        columns={handoverColumns}
+                        dataSource={handovers}
+                        size="small"
+                        pagination={false}
+                      />
+                    </Card>
+                  ),
+                },
+                {
+                  key: 'versions',
+                  label: 'Version History',
+                  children: <VersionHistoryTab />,
+                },
+              ]}
+            />
+          </>
+        ) : (
+          !loading && (
+            <Card className={styles.card}>
+              <EmptyState
+                icon={<FolderKanban size={20} strokeWidth={1.8} />}
+                title="Project not found"
+                description="This project may have been deleted or moved."
+              />
+            </Card>
+          )
+        )}
+      </Spin>
 
-          <div className={styles.summaryActions}>
+      {/* Assign Department Drawer */}
+      <FloatingDrawer
+        title="Assign department"
+        open={deptDrawerOpen}
+        onClose={() => setDeptDrawerOpen(false)}
+        size={420}
+        destroyOnHidden
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <CustomButton
               variant="default"
-              icon={<Upload size={14} strokeWidth={1.8} />}
-              onClick={() => notify.info('Upload file dialog ready.')}
+              onClick={() => setDeptDrawerOpen(false)}
             >
-              Upload
-            </CustomButton>
-            <CustomButton
-              variant="default"
-              icon={<UserPlus size={14} strokeWidth={1.8} />}
-              onClick={() => notify.info('Assign users dialog ready.')}
-            >
-              Assign users
+              Cancel
             </CustomButton>
             <CustomButton
               variant="primary"
-              icon={<ArrowRightLeft size={14} strokeWidth={1.8} />}
-              onClick={() => setPromoteOpen(true)}
+              loading={submitting}
+              onClick={() => deptForm.submit()}
             >
-              Promote to departments
+              Assign
             </CustomButton>
+          </div>
+        }
+      >
+        <Form
+          form={deptForm}
+          layout="vertical"
+          onFinish={(v) => void handleAssignDepartment(v)}
+        >
+          <Form.Item
+            label="Department"
+            name="departmentId"
+            rules={[{ required: true, message: 'Select department' }]}
+          >
+            <Select
+              showSearch
+              optionFilterProp="label"
+              options={departments.map((d) => ({
+                label: `${d.code} · ${d.departmentName}`,
+                value: d.id,
+              }))}
+            />
+          </Form.Item>
+          <Form.Item label="Initial employees" name="employeeIds">
+            <Select
+              mode="multiple"
+              optionFilterProp="label"
+              options={allUsers.map((u) => ({
+                label: `${u.firstName} ${u.lastName}`,
+                value: u.id,
+              }))}
+            />
+          </Form.Item>
+        </Form>
+      </FloatingDrawer>
+
+      {/* Add Employees Drawer */}
+      <FloatingDrawer
+        title="Assign employees"
+        open={empDrawerOpen}
+        onClose={() => setEmpDrawerOpen(false)}
+        size={400}
+        destroyOnHidden
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <CustomButton
               variant="default"
-              aria-label="More project actions"
-              icon={<MoreHorizontal size={15} strokeWidth={1.8} />}
-            />
+              onClick={() => setEmpDrawerOpen(false)}
+            >
+              Cancel
+            </CustomButton>
+            <CustomButton
+              variant="primary"
+              loading={submitting}
+              onClick={() => empForm.submit()}
+            >
+              Assign
+            </CustomButton>
           </div>
-        </div>
-
-        {/* 4-Step Department Journey */}
-        <div className={styles.journeyStrip}>
-          {PROJECT_DETAIL_STAGES.map((stage) => (
-            <div key={stage.name} className={styles.stageItem}>
-              <span
-                className={`${styles.stageDot} ${
-                  stage.status === 'pending' ? styles.stageDotPending : ''
-                }`}
-                style={
-                  stage.status !== 'pending'
-                    ? { backgroundColor: stage.color }
-                    : undefined
-                }
-              >
-                {stage.status === 'done' && <Check size={13} strokeWidth={2.5} />}
-              </span>
-              <div>
-                <div className={styles.stageNameRow}>
-                  <span className={styles.stageName}>{stage.name}</span>
-                  {stage.badge && (
-                    <Tag
-                      color="warning"
-                      style={{ borderRadius: 9999, margin: 0, fontSize: 10 }}
-                    >
-                      {stage.badge}
-                    </Tag>
-                  )}
-                </div>
-                <div className={styles.stageSub}>{stage.subtitle}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </Card>
-
-      {/* Tabs */}
-      <Tabs
-        activeKey={activeTab}
-        onChange={setActiveTab}
-        items={tabItems}
-      />
-
-      {/* Promote Modal */}
-      <PromoteProjectModal
-        open={promoteOpen}
-        projectCode={project.code}
-        onClose={() => setPromoteOpen(false)}
-        onPromote={(depts, files) =>
-          notify.success(
-            `Promoted ${project.code} to ${depts.join(', ')} with ${files.length} shared files.`
-          )
         }
-      />
+      >
+        <Form
+          form={empForm}
+          layout="vertical"
+          onFinish={(v) => void handleAddEmployees(v)}
+        >
+          <Form.Item
+            label="Employees"
+            name="employeeIds"
+            rules={[{ required: true, message: 'Select at least one employee' }]}
+          >
+            <Select
+              mode="multiple"
+              optionFilterProp="label"
+              options={allUsers.map((u) => ({
+                label: `${u.firstName} ${u.lastName} (${u.email})`,
+                value: u.id,
+              }))}
+            />
+          </Form.Item>
+        </Form>
+      </FloatingDrawer>
 
-      {/* Split Document + AI Floating Drawer */}
+      {/* Upload Document Drawer */}
+      <FloatingDrawer
+        title="Upload project document"
+        open={uploadDrawerOpen}
+        onClose={() => setUploadDrawerOpen(false)}
+        size={440}
+        destroyOnHidden
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <CustomButton
+              variant="default"
+              onClick={() => setUploadDrawerOpen(false)}
+            >
+              Cancel
+            </CustomButton>
+            <CustomButton
+              variant="primary"
+              loading={submitting}
+              onClick={() => uploadForm.submit()}
+            >
+              Upload
+            </CustomButton>
+          </div>
+        }
+      >
+        <Form
+          form={uploadForm}
+          layout="vertical"
+          onFinish={(v) => void handleUploadDocument(v)}
+        >
+          <Form.Item
+            label="Document name"
+            name="documentName"
+            rules={[{ required: true, message: 'Enter document name' }]}
+          >
+            <Input placeholder="e.g. P&ID Main Line Rev A" />
+          </Form.Item>
+          <Form.Item label="Description" name="description">
+            <Input.TextArea rows={2} placeholder="Optional notes..." />
+          </Form.Item>
+          <Form.Item label="File" required>
+            <Upload
+              maxCount={1}
+              fileList={fileList}
+              beforeUpload={() => false}
+              onChange={({ fileList: next }) => setFileList(next)}
+            >
+              <CustomButton icon={<UploadIcon size={14} />}>
+                Select file
+              </CustomButton>
+            </Upload>
+          </Form.Item>
+        </Form>
+      </FloatingDrawer>
+
+      {/* New Handover Drawer */}
+      <FloatingDrawer
+        title="Create project handover"
+        open={handoverDrawerOpen}
+        onClose={() => setHandoverDrawerOpen(false)}
+        size={440}
+        destroyOnHidden
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <CustomButton
+              variant="default"
+              onClick={() => setHandoverDrawerOpen(false)}
+            >
+              Cancel
+            </CustomButton>
+            <CustomButton
+              variant="primary"
+              icon={<ArrowRightLeft size={14} />}
+              loading={submitting}
+              onClick={() => handoverForm.submit()}
+            >
+              Submit handover
+            </CustomButton>
+          </div>
+        }
+      >
+        <Form
+          form={handoverForm}
+          layout="vertical"
+          onFinish={(v) => void handleCreateHandover(v)}
+        >
+          <Form.Item
+            label="From project department ID"
+            name="fromProjectDepartmentId"
+            rules={[{ required: true, message: 'Required' }]}
+          >
+            <Input placeholder="Source projectDepartmentId" />
+          </Form.Item>
+          <Form.Item
+            label="To department"
+            name="toProjectDepartmentId"
+            rules={[{ required: true, message: 'Select target department' }]}
+          >
+            <Select
+              showSearch
+              optionFilterProp="label"
+              options={departments.map((d) => ({
+                label: `${d.code} · ${d.departmentName}`,
+                value: d.id,
+              }))}
+            />
+          </Form.Item>
+          <Form.Item label="Remarks" name="remarks">
+            <Input.TextArea rows={3} placeholder="Handover notes..." />
+          </Form.Item>
+        </Form>
+      </FloatingDrawer>
+
+      {/* AI Split Drawer */}
       <FileAiSplitDrawer
-        open={Boolean(selectedFile)}
-        file={selectedFile}
-        onClose={() => setSelectedFile(null)}
+        open={Boolean(selectedFileForAi)}
+        file={selectedFileForAi}
+        onClose={() => setSelectedFileForAi(null)}
       />
     </div>
   );

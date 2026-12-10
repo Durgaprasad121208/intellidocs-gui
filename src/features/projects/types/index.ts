@@ -1,7 +1,6 @@
 export type {
-  NewProjectFormValues,
+  ProjectFormValues,
   ProjectItem,
-  ProjectJourneyStep,
   ProjectPriority,
   ProjectStage,
   ProjectViewMode,

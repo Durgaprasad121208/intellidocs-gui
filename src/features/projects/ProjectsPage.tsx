@@ -1,35 +1,39 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Avatar,
   Card,
   Input,
   Pagination,
+  Popconfirm,
   Progress,
   Segmented,
   Select,
+  Spin,
   Table,
   Tag,
+  Tooltip,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
   Calendar,
-  ChevronRight,
   Eye,
   Factory,
-  FileText,
   Filter,
+  FolderKanban,
+  Pencil,
   Plus,
   Search,
+  Trash2,
   Upload,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { CustomButton } from '@/components/ui';
+import { CustomButton, EmptyState } from '@/components/ui';
+import { companyService, projectService, type CompanyResponse } from '@/lib/api';
+import { ROUTES } from '@/constants/routes';
 import { notify } from '@/lib/utils/notification';
-import { INITIAL_PROJECTS, PROJECT_STAGES } from './data/projectsData';
 import type {
-  NewProjectFormValues,
+  ProjectFormValues,
   ProjectItem,
   ProjectPriority,
   ProjectStage,
@@ -37,6 +41,13 @@ import type {
 } from './types';
 import { NewProjectDrawer } from './components/NewProjectDrawer';
 import styles from './ProjectsPage.module.css';
+
+const PROJECT_STAGES: ProjectStage[] = [
+  'Onboarding',
+  'In progress',
+  'Client review',
+  'Closed',
+];
 
 const PRIORITY_COLOR: Record<ProjectPriority, string> = {
   Low: 'default',
@@ -47,131 +58,252 @@ const PRIORITY_COLOR: Record<ProjectPriority, string> = {
 
 export const ProjectsPage: React.FC = () => {
   const router = useRouter();
-  const [projects, setProjects] = useState<ProjectItem[]>(INITIAL_PROJECTS);
+  const [companies, setCompanies] = useState<CompanyResponse[]>([]);
+  const [projects, setProjects] = useState<ProjectItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+
   const [viewMode, setViewMode] = useState<ProjectViewMode>('board');
   const [companyFilter, setCompanyFilter] = useState<string>('All');
-  const [priorityFilter, setPriorityFilter] = useState<ProjectPriority | 'All'>('All');
+  const [priorityFilter, setPriorityFilter] = useState<ProjectPriority | 'All'>(
+    'All'
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [totalElements, setTotalElements] = useState(0);
+
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [editingProject, setEditingProject] = useState<ProjectItem | null>(null);
 
-  const companyOptions = useMemo(
-    () => Array.from(new Set(projects.map((p) => p.company))),
-    [projects]
-  );
+  const fetchProjects = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await projectService.getAll({
+        page: viewMode === 'list' ? currentPage - 1 : 0,
+        size: viewMode === 'list' ? pageSize : 100,
+        companyId: companyFilter !== 'All' ? companyFilter : undefined,
+        priority: priorityFilter !== 'All' ? priorityFilter : undefined,
+        search: searchQuery.trim() || undefined,
+      });
+      const pageData = res?.data;
+      setProjects(Array.isArray(pageData?.content) ? pageData.content : []);
+      setTotalElements(pageData?.totalElements ?? 0);
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to load projects'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [companyFilter, currentPage, pageSize, priorityFilter, searchQuery, viewMode]);
 
-  const filteredProjects = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return projects.filter((p) => {
-      if (companyFilter !== 'All' && p.company !== companyFilter) return false;
-      if (priorityFilter !== 'All' && p.priority !== priorityFilter) return false;
-      if (
-        q &&
-        !p.title.toLowerCase().includes(q) &&
-        !p.client.toLowerCase().includes(q) &&
-        !p.code.toLowerCase().includes(q)
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [projects, companyFilter, priorityFilter, searchQuery]);
+  useEffect(() => {
+    let active = true;
+    companyService
+      .getAll()
+      .then((res) => {
+        if (!active) return;
+        setCompanies(Array.isArray(res?.data) ? res.data : []);
+      })
+      .catch(() => {
+        // Non-blocking
+      });
 
-  const paginatedProjects = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filteredProjects.slice(start, start + pageSize);
-  }, [filteredProjects, currentPage, pageSize]);
-
-  const handleCreateProject = (values: NewProjectFormValues) => {
-    const newProject: ProjectItem = {
-      key: String(Date.now()),
-      code: values.code.trim().toUpperCase(),
-      title: values.title.trim(),
-      client: values.client.trim(),
-      company: values.company,
-      stage: values.stage,
-      priority: values.priority,
-      journey: [{ code: 'AUT', active: true, color: '#b42318' }],
-      progress: 5,
-      team: [{ initials: 'SK', color: '#3f6b2a' }],
-      filesCount: 0,
-      dueDate: values.dueDate.trim(),
+    return () => {
+      active = false;
     };
+  }, []);
 
-    setProjects((prev) => [newProject, ...prev]);
-    notify.success(`Project ${newProject.code} onboarded.`);
+  useEffect(() => {
+    let active = true;
+    projectService
+      .getAll({
+        page: viewMode === 'list' ? currentPage - 1 : 0,
+        size: viewMode === 'list' ? pageSize : 100,
+        companyId: companyFilter !== 'All' ? companyFilter : undefined,
+        priority: priorityFilter !== 'All' ? priorityFilter : undefined,
+        search: searchQuery.trim() || undefined,
+      })
+      .then((res) => {
+        if (!active) return;
+        const pageData = res?.data;
+        setProjects(Array.isArray(pageData?.content) ? pageData.content : []);
+        setTotalElements(pageData?.totalElements ?? 0);
+      })
+      .catch((err) => {
+        if (!active) return;
+        notify.error(
+          err instanceof Error ? err.message : 'Failed to load projects'
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [companyFilter, currentPage, pageSize, priorityFilter, searchQuery, viewMode]);
+
+  const handleSaveProject = async (values: ProjectFormValues) => {
+    setSubmitting(true);
+    try {
+      const payload = {
+        code: values.code,
+        name: values.name,
+        client: values.client,
+        description: values.description,
+        stage: values.stage,
+        priority: values.priority,
+        progress: values.progress,
+        startDate: values.startDate,
+        endDate: values.endDate,
+      };
+      if (editingProject) {
+        await projectService.update(editingProject.id, payload);
+        notify.success(`Project "${values.name}" updated.`);
+      } else {
+        await projectService.create(values.companyId, payload);
+        notify.success(`Project "${values.name}" onboarded.`);
+      }
+      setDrawerOpen(false);
+      setEditingProject(null);
+      await fetchProjects();
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to save project'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
+
+  const handleDeleteProject = async (project: ProjectItem) => {
+    try {
+      await projectService.remove(project.id);
+      notify.success(`Project "${project.name}" deleted.`);
+      await fetchProjects();
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to delete project'
+      );
+    }
+  };
+
+  const companyNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    companies.forEach((c) => map.set(c.id, c.name));
+    return map;
+  }, [companies]);
 
   const listColumns: ColumnsType<ProjectItem> = [
     {
       title: 'Project',
       key: 'project',
       render: (_, record) => (
-        <div>
+        <div
+          style={{ cursor: 'pointer' }}
+          onClick={() => router.push(ROUTES.PROJECTS.DETAIL(record.id))}
+        >
           <div className={styles.projectTitle}>
-            {record.code} · {record.title}
+            {record.code ? `${record.code} · ` : ''}
+            {record.name}
           </div>
           <div className={styles.projectClient} style={{ margin: 0 }}>
-            {record.client}
+            {record.client || record.description || '—'}
           </div>
         </div>
       ),
     },
     {
+      title: 'Company',
+      key: 'companyName',
+      render: (_, r) =>
+        r.companyName || (r.companyId ? companyNameById.get(r.companyId) : '') || '—',
+      responsive: ['md'],
+    },
+    {
       title: 'Stage',
       dataIndex: 'stage',
       key: 'stage',
-      render: (stage: ProjectStage) => (
-        <Tag style={{ borderRadius: 9999 }}>{stage}</Tag>
+      render: (stage?: string) => (
+        <Tag style={{ borderRadius: 9999 }}>{stage || 'Onboarding'}</Tag>
       ),
     },
     {
       title: 'Priority',
       dataIndex: 'priority',
       key: 'priority',
-      render: (priority: ProjectPriority) => (
-        <Tag color={PRIORITY_COLOR[priority]} style={{ borderRadius: 9999 }}>
-          {priority}
-        </Tag>
-      ),
+      render: (p?: string) => {
+        const key = (p as ProjectPriority) || 'Medium';
+        return (
+          <Tag
+            color={PRIORITY_COLOR[key] ?? 'default'}
+            style={{ borderRadius: 9999 }}
+          >
+            {key}
+          </Tag>
+        );
+      },
     },
     {
       title: 'Progress',
       dataIndex: 'progress',
       key: 'progress',
-      width: 150,
-      render: (progress: number) => (
-        <div className={styles.progressRow} style={{ margin: 0 }}>
-          <Progress
-            percent={progress}
-            showInfo={false}
-            size="small"
-            strokeColor="var(--color-primary)"
-            railColor="var(--border-color-light)"
-          />
-          <span className={styles.progressPct}>{progress}%</span>
-        </div>
+      width: 140,
+      render: (val?: number) => (
+        <Progress
+          percent={val ?? 0}
+          size="small"
+          strokeColor="var(--color-primary)"
+        />
       ),
+      responsive: ['sm'],
     },
     {
       title: 'Due',
-      dataIndex: 'dueDate',
-      key: 'dueDate',
-      responsive: ['sm'],
+      dataIndex: 'endDate',
+      key: 'endDate',
+      render: (date?: string) => date || '—',
+      responsive: ['lg'],
     },
     {
       title: 'Actions',
       key: 'actions',
       align: 'right',
-      width: 80,
+      width: 120,
       render: (_, record) => (
-        <CustomButton
-          size="small"
-          variant="ghost"
-          icon={<Eye size={15} strokeWidth={1.8} />}
-          onClick={() => router.push(`/projects/${record.code}`)}
-        />
+        <div style={{ display: 'inline-flex', gap: 4 }}>
+          <Tooltip title="Open project">
+            <CustomButton
+              size="small"
+              variant="ghost"
+              icon={<Eye size={14} />}
+              onClick={() => router.push(ROUTES.PROJECTS.DETAIL(record.id))}
+            />
+          </Tooltip>
+          <Tooltip title="Edit project">
+            <CustomButton
+              size="small"
+              variant="ghost"
+              icon={<Pencil size={14} />}
+              onClick={() => {
+                setEditingProject(record);
+                setDrawerOpen(true);
+              }}
+            />
+          </Tooltip>
+          <Popconfirm
+            title="Delete project?"
+            okText="Delete"
+            cancelText="Cancel"
+            okButtonProps={{ danger: true }}
+            onConfirm={() => void handleDeleteProject(record)}
+          >
+            <CustomButton size="small" variant="ghost" icon={<Trash2 size={14} />} />
+          </Popconfirm>
+        </div>
       ),
     },
   ];
@@ -191,27 +323,33 @@ export const ProjectsPage: React.FC = () => {
           <CustomButton
             variant="default"
             icon={<Upload size={15} strokeWidth={1.8} />}
-            onClick={() => notify.info('Import projects dialog ready.')}
+            onClick={() => notify.info('Bulk project import coming soon.')}
           >
             Import
           </CustomButton>
           <CustomButton
             variant="primary"
             icon={<Plus size={15} strokeWidth={1.8} />}
-            onClick={() => setDrawerOpen(true)}
+            onClick={() => {
+              setEditingProject(null);
+              setDrawerOpen(true);
+            }}
           >
             Onboard project
           </CustomButton>
         </div>
       </div>
 
-      {/* Filters Toolbar */}
+      {/* Filter & View Toolbar */}
       <div className={styles.toolbar}>
         <div className={styles.toolbarLeft}>
           <Segmented<ProjectViewMode>
             size="middle"
             value={viewMode}
-            onChange={setViewMode}
+            onChange={(val) => {
+              setViewMode(val);
+              setCurrentPage(1);
+            }}
             options={[
               { label: 'Board', value: 'board' },
               { label: 'List', value: 'list' },
@@ -227,10 +365,10 @@ export const ProjectsPage: React.FC = () => {
               setCurrentPage(1);
             }}
             prefix={<Factory size={14} strokeWidth={1.8} />}
-            style={{ width: 165 }}
+            className={styles.filterSelect}
             options={[
               { label: 'All companies', value: 'All' },
-              ...companyOptions.map((c) => ({ label: c, value: c })),
+              ...companies.map((c) => ({ label: c.name, value: c.id })),
             ]}
           />
 
@@ -242,7 +380,7 @@ export const ProjectsPage: React.FC = () => {
               setCurrentPage(1);
             }}
             prefix={<Filter size={14} strokeWidth={1.8} />}
-            style={{ width: 130 }}
+            className={styles.filterSelectSmall}
             options={[
               { label: 'Priority', value: 'All' },
               { label: 'Low', value: 'Low' },
@@ -256,209 +394,258 @@ export const ProjectsPage: React.FC = () => {
         <Input
           allowClear
           size="middle"
-          placeholder="Search projects or clients"
-          prefix={<Search size={14} strokeWidth={1.8} color="var(--text-secondary)" />}
           value={searchQuery}
           onChange={(e) => {
             setSearchQuery(e.target.value);
             setCurrentPage(1);
           }}
+          prefix={<Search size={14} strokeWidth={1.8} />}
+          placeholder="Search projects or clients"
           className={styles.searchInput}
         />
       </div>
 
-      {/* Board View */}
-      {viewMode === 'board' && (
-        <div className={styles.boardGrid}>
-          {PROJECT_STAGES.map((stage) => {
-            const stageProjects = filteredProjects.filter(
-              (p) => p.stage === stage
-            );
-            return (
-              <div key={stage} className={styles.boardColumn}>
-                <div className={styles.columnHeader}>
-                  <span className={styles.columnTitle}>{stage}</span>
-                  <span className={styles.columnCount}>{stageProjects.length}</span>
-                </div>
+      <Spin spinning={loading}>
+        {/* Board View (4 Stage Columns) */}
+        {viewMode === 'board' && projects.length === 0 && !loading ? (
+          <Card className={styles.card}>
+            <EmptyState
+              icon={<FolderKanban size={20} strokeWidth={1.8} />}
+              title="No projects found"
+              description="Onboard a project or adjust your company, priority, or search filters."
+              action={
+                <CustomButton
+                  size="small"
+                  variant="primary"
+                  icon={<Plus size={14} />}
+                  onClick={() => {
+                    setEditingProject(null);
+                    setDrawerOpen(true);
+                  }}
+                >
+                  Onboard project
+                </CustomButton>
+              }
+            />
+          </Card>
+        ) : viewMode === 'board' && (
+          <div className={styles.boardGrid}>
+            {PROJECT_STAGES.map((stage) => {
+              const stageItems = projects.filter(
+                (p) => (p.stage || 'Onboarding') === stage
+              );
+              return (
+                <div key={stage} className={styles.boardColumn}>
+                  <div className={styles.columnHeader}>
+                    <span className={styles.columnTitle}>{stage}</span>
+                    <span className={styles.columnCount}>
+                      {stageItems.length}
+                    </span>
+                  </div>
 
-                {stageProjects.length > 0 ? (
-                  <div className={styles.cardList}>
-                    {stageProjects.map((project) => (
-                      <Card
-                        key={project.key}
-                        className={styles.projectCard}
-                        styles={{ body: { padding: '12px 14px' } }}
-                        onClick={() => router.push(`/projects/${project.code}`)}
-                      >
-                        <div className={styles.cardTop}>
-                          <span className={styles.projectCode}>{project.code}</span>
-                          <Tag
-                            color={PRIORITY_COLOR[project.priority]}
-                            style={{ borderRadius: 9999, margin: 0 }}
-                          >
-                            {project.priority}
-                          </Tag>
-                        </div>
+                  {stageItems.length === 0 ? (
+                    <div className={styles.emptyColumn}>
+                      {stage === 'Closed'
+                        ? 'Closed projects move here with every file and revision kept for audit.'
+                        : `No projects in ${stage.toLowerCase()}.`}
+                    </div>
+                  ) : (
+                    stageItems.map((project) => {
+                      const priority =
+                        (project.priority as ProjectPriority) || 'Medium';
+                      const companyLabel =
+                        project.companyName ||
+                        (project.companyId
+                          ? companyNameById.get(project.companyId)
+                          : '');
 
-                        <div className={styles.projectTitle}>{project.title}</div>
-                        <div className={styles.projectClient}>{project.client}</div>
-
-                        <div className={styles.journeyRow}>
-                          {project.journey.map((step, idx) => (
-                            <React.Fragment key={`${project.key}-${step.code}`}>
-                              <span
-                                className={`${styles.stepChip} ${
-                                  step.active ? styles.stepChipActive : ''
-                                }`}
-                                style={
-                                  step.active && step.color
-                                    ? { backgroundColor: step.color }
-                                    : undefined
+                      return (
+                        <Card
+                          key={project.id}
+                          className={styles.projectCard}
+                          styles={{ body: { padding: '14px' } }}
+                          onClick={() =>
+                            router.push(ROUTES.PROJECTS.DETAIL(project.id))
+                          }
+                        >
+                          <div className={styles.cardTopRow}>
+                            <span className={styles.projectCode}>
+                              {project.code || 'PRJ'}
+                            </span>
+                            <div
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                              }}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <Tag
+                                color={PRIORITY_COLOR[priority] ?? 'default'}
+                                className={styles.priorityTag}
+                              >
+                                {priority}
+                              </Tag>
+                              <Tooltip title="Edit">
+                                <CustomButton
+                                  size="small"
+                                  variant="ghost"
+                                  icon={<Pencil size={12} />}
+                                  onClick={() => {
+                                    setEditingProject(project);
+                                    setDrawerOpen(true);
+                                  }}
+                                />
+                              </Tooltip>
+                              <Popconfirm
+                                title="Delete project?"
+                                okText="Delete"
+                                cancelText="Cancel"
+                                okButtonProps={{ danger: true }}
+                                onConfirm={() =>
+                                  void handleDeleteProject(project)
                                 }
                               >
-                                {step.code}
-                              </span>
-                              {idx < project.journey.length - 1 && (
-                                <ChevronRight size={11} color="var(--text-secondary)" />
-                              )}
-                            </React.Fragment>
-                          ))}
-                        </div>
+                                <CustomButton
+                                  size="small"
+                                  variant="ghost"
+                                  icon={<Trash2 size={12} />}
+                                />
+                              </Popconfirm>
+                            </div>
+                          </div>
 
-                        <div className={styles.progressRow}>
-                          <Progress
-                            percent={project.progress}
-                            showInfo={false}
-                            size="small"
-                            strokeColor="var(--color-primary)"
-                            railColor="var(--border-color-light)"
-                          />
-                          <span className={styles.progressPct}>{project.progress}%</span>
-                        </div>
+                          <div className={styles.projectTitle}>
+                            {project.name}
+                          </div>
+                          <div className={styles.projectClient}>
+                            {project.client || project.description || '—'}
+                          </div>
 
-                        <div className={styles.cardFooter}>
-                          <Avatar.Group
-                            size={22}
-                            max={{
-                              count: 4,
-                              style: {
-                                backgroundColor: 'var(--bg-tag)',
-                                color: 'var(--text-secondary)',
-                                fontSize: 10,
-                              },
-                            }}
-                          >
-                            {project.team.map((m, i) => (
-                              <Avatar
-                                key={`${project.key}-m-${i}`}
-                                style={{ backgroundColor: m.color, fontSize: 10 }}
-                              >
-                                {m.initials}
-                              </Avatar>
-                            ))}
-                          </Avatar.Group>
+                          {companyLabel && (
+                            <div className={styles.journeyRow}>
+                              <Tag style={{ margin: 0, borderRadius: 6 }}>
+                                {companyLabel}
+                              </Tag>
+                            </div>
+                          )}
 
-                          <div className={styles.metaRight}>
-                            <span className={styles.metaItem}>
-                              <FileText size={12} />
-                              {project.filesCount}
-                            </span>
-                            <span className={styles.metaItem}>
-                              <Calendar size={12} />
-                              {project.dueDate}
+                          <div className={styles.progressRow}>
+                            <Progress
+                              percent={project.progress ?? 0}
+                              showInfo={false}
+                              size="small"
+                              strokeColor="var(--color-primary)"
+                              railColor="var(--border-color-light)"
+                            />
+                            <span className={styles.progressPct}>
+                              {project.progress ?? 0}%
                             </span>
                           </div>
-                        </div>
-                      </Card>
-                    ))}
-                  </div>
-                ) : (
-                  <div className={styles.emptyColumn}>
-                    Closed projects move here with every file and revision kept for audit.
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
 
-      {/* List View */}
-      {viewMode === 'list' && (
-        <>
-          <div className={styles.tableCard}>
-            <Table<ProjectItem>
-              columns={listColumns}
-              dataSource={paginatedProjects}
-              size="small"
-              scroll={{ x: 'max-content' }}
-              className={styles.projectsTable}
-              pagination={false}
-            />
+                          <div className={styles.cardFooter}>
+                            <span className={styles.metaStats}>
+                              {project.startDate || '—'}
+                            </span>
+                            <span className={styles.metaItem}>
+                              <Calendar size={12} strokeWidth={1.8} />
+                              {project.endDate || 'No due date'}
+                            </span>
+                          </div>
+                        </Card>
+                      );
+                    })
+                  )}
+                </div>
+              );
+            })}
           </div>
+        )}
 
-          <div className={styles.paginationWrap}>
-            <Pagination
-              size="middle"
-              current={currentPage}
-              pageSize={pageSize}
-              total={filteredProjects.length}
-              showSizeChanger
-              responsive
-              showTotal={(total, range) =>
-                `Showing ${range[0]}-${range[1]} of ${total} projects`
-              }
-              onChange={(page, nextSize) => {
-                setCurrentPage(page);
-                setPageSize(nextSize);
-              }}
-            />
-          </div>
-        </>
-      )}
-
-      {/* Timeline View */}
-      {viewMode === 'timeline' && (
-        <Card className={styles.timelineCard} styles={{ body: { padding: '16px 18px' } }}>
-          {filteredProjects.map((project) => (
-            <div
-              key={project.key}
-              className={styles.timelineRow}
-              style={{ cursor: 'pointer' }}
-              onClick={() => router.push(`/projects/${project.code}`)}
-            >
-              <div>
-                <div className={styles.projectTitle}>
-                  {project.code} · {project.title}
-                </div>
-                <div className={styles.projectClient} style={{ margin: 0 }}>
-                  {project.client} · {project.stage}
-                </div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-                <div style={{ width: 160 }}>
-                  <Progress
-                    percent={project.progress}
-                    size="small"
-                    strokeColor="var(--color-primary)"
-                    railColor="var(--border-color-light)"
-                  />
-                </div>
-                <span className={styles.metaItem} style={{ fontSize: 'var(--font-size-sm)' }}>
-                  <Calendar size={13} />
-                  {project.dueDate}
-                </span>
-              </div>
+        {/* List View */}
+        {viewMode === 'list' && (
+          <>
+            <div className={styles.tableCard}>
+              <Table<ProjectItem>
+                rowKey="id"
+                columns={listColumns}
+                dataSource={projects}
+                size="small"
+                scroll={{ x: 'max-content' }}
+                pagination={false}
+              />
             </div>
-          ))}
-        </Card>
-      )}
 
-      {/* Floating Onboard Project Drawer */}
+            <div className={styles.paginationWrap}>
+              <Pagination
+                size="middle"
+                current={currentPage}
+                pageSize={pageSize}
+                total={totalElements}
+                showSizeChanger
+                responsive
+                showTotal={(total, range) =>
+                  total > 0
+                    ? `Showing ${range[0]}-${range[1]} of ${total} projects`
+                    : 'No projects'
+                }
+                onChange={(page, nextSize) => {
+                  setCurrentPage(page);
+                  setPageSize(nextSize);
+                }}
+              />
+            </div>
+          </>
+        )}
+
+        {/* Timeline View */}
+        {viewMode === 'timeline' && (
+          <Card className={styles.timelineCard} styles={{ body: { padding: '16px 18px' } }}>
+            {projects.map((project) => (
+              <div
+                key={project.id}
+                className={styles.timelineRow}
+                onClick={() => router.push(ROUTES.PROJECTS.DETAIL(project.id))}
+                style={{ cursor: 'pointer' }}
+              >
+                <div>
+                  <div className={styles.projectTitle}>
+                    {project.code ? `${project.code} · ` : ''}
+                    {project.name}
+                  </div>
+                  <div className={styles.projectClient} style={{ margin: 0 }}>
+                    {project.client || '—'} · {project.stage || 'Onboarding'}
+                  </div>
+                </div>
+
+                <Progress
+                  percent={project.progress ?? 0}
+                  size="small"
+                  strokeColor="var(--color-primary)"
+                />
+
+                <div className={styles.metaItem} style={{ justifyContent: 'flex-end' }}>
+                  <Calendar size={13} strokeWidth={1.8} />
+                  {project.endDate || '—'}
+                </div>
+              </div>
+            ))}
+          </Card>
+        )}
+      </Spin>
+
+      {/* Floating Onboard / Edit Project Drawer */}
       <NewProjectDrawer
         open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        onCreate={handleCreateProject}
+        companies={companies}
+        defaultCompanyId={companyFilter}
+        editingProject={editingProject}
+        submitting={submitting}
+        onClose={() => {
+          setDrawerOpen(false);
+          setEditingProject(null);
+        }}
+        onSubmit={handleSaveProject}
       />
     </div>
   );
