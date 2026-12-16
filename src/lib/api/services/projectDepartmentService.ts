@@ -28,6 +28,15 @@ export const projectDepartmentService = {
     return data;
   },
 
+  async getAllByProject(
+    projectId: string
+  ): Promise<ApiResponse<ProjectDepartmentResponse[]>> {
+    const { data } = await apiClient.get<
+      ApiResponse<ProjectDepartmentResponse[]>
+    >(API_ENDPOINTS.PROJECT_DEPARTMENTS.ALL_BY_PROJECT(projectId));
+    return data;
+  },
+
   async update(
     id: string,
     payload: ProjectDepartmentRequest

@@ -11,6 +11,9 @@ function buildFormData(payload: Partial<ProjectDocumentsRequest>): FormData {
   if (payload.projectDepartmentId) {
     formData.append('projectDepartmentId', payload.projectDepartmentId);
   }
+  if (payload.folderId) {
+    formData.append('folderId', payload.folderId);
+  }
   if (payload.documentName) {
     formData.append('documentName', payload.documentName);
   }

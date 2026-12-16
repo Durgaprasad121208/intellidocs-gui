@@ -46,8 +46,18 @@ export const API_ENDPOINTS = {
     BASE: '/project-departments',
     BY_ID: (id: string) => `/project-departments/${id}`,
     BY_PROJECT: (projectId: string) => `/project-departments/project/${projectId}`,
+    ALL_BY_PROJECT: (projectId: string) =>
+      `/project-departments/project/${projectId}/all`,
     EMPLOYEES: (projectDepartmentId: string) =>
       `/project-departments/${projectDepartmentId}/employees`,
+  },
+
+  PROJECT_FOLDERS: {
+    BASE: '/project-folders',
+    BY_PROJECT: (projectId: string) => `/project-folders/project/${projectId}`,
+    TREE_BY_PROJECT: (projectId: string) =>
+      `/project-folders/project/${projectId}/tree`,
+    BY_ID: (folderId: string) => `/project-folders/${folderId}`,
   },
 
   PROJECT_DOCUMENTS: {

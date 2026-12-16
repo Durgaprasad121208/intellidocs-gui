@@ -1,10 +1,13 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Input, Tag } from 'antd';
-import { Check, FileText, Sparkles } from 'lucide-react';
+import { Input, Segmented, Spin, Tag } from 'antd';
+import { Check, ExternalLink, FileText, Sparkles } from 'lucide-react';
 import { CustomButton, FloatingDrawer } from '@/components/ui';
+import { API_ENDPOINTS } from '@/constants/endpoints';
+import { apiClient } from '@/lib/api';
 import { notify } from '@/lib/utils/notification';
+import { WordDocumentViewer } from './WordDocumentViewer';
 import styles from './FileAiSplitDrawer.module.css';
 
 export interface SplitDrawerFileTarget {
@@ -12,6 +15,7 @@ export interface SplitDrawerFileTarget {
   fileName: string;
   dept: string;
   version: string;
+  documentUrl?: string;
   lines: string[];
 }
 
@@ -28,9 +32,9 @@ export interface FileAiSplitDrawerProps {
 }
 
 const QUICK_PROMPTS = [
-  'Add safety interlock note',
-  'Add 20% spare I/O margin',
-  'Clarify Siemens S7-1500 failover',
+  'Summarize key objectives',
+  'Improve formatting and clarity',
+  'Extract action items and deliverables',
   'Tighten revision summary',
 ];
 
@@ -42,39 +46,103 @@ export const FileAiSplitDrawer: React.FC<FileAiSplitDrawerProps> = ({
 }) => {
   const [content, setContent] = useState('');
   const [prompt, setPrompt] = useState('');
+  const [viewMode, setViewMode] = useState<'docs' | 'edit' | 'preview'>('docs');
+  const [extracting, setExtracting] = useState(false);
+  const [applyingAi, setApplyingAi] = useState(false);
   const [messages, setMessages] = useState<{ role: 'user' | 'ai'; text: string }[]>([]);
   const [hasAiChanges, setHasAiChanges] = useState(false);
 
   useEffect(() => {
     if (!open || !file) return;
+    let active = true;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setContent(file.lines.join('\n'));
     setPrompt('');
+    setViewMode('docs');
     setHasAiChanges(false);
     setMessages([
       {
         role: 'ai',
-        text: `Loaded ${file.fileName} (${file.version}). Ask me to modify sections, add engineering notes, or check compliance.`,
+        text: `Loaded ${file.fileName} (${file.version}). Ask me to modify sections, summarize content, or check details.`,
       },
     ]);
+
+    if (file.documentUrl) {
+      setExtracting(true);
+      apiClient
+        .post<{ data?: { text?: string } }>(
+          '/documents/extract',
+          { url: file.documentUrl, fileName: file.fileName },
+          { timeout: 120000 }
+        )
+        .then((res) => {
+          if (!active) return;
+          const extracted = res.data?.data?.text?.trim();
+          if (extracted) {
+            setContent(extracted);
+          }
+        })
+        .catch(() => {
+          // Keep metadata fallback if extraction fails
+        })
+        .finally(() => {
+          if (active) setExtracting(false);
+        });
+    } else {
+      setExtracting(false);
+    }
+
+    return () => {
+      active = false;
+    };
   }, [open, file]);
 
-  const handleApplyPrompt = (customPrompt?: string) => {
+  const handleApplyPrompt = async (customPrompt?: string) => {
     const activePrompt = (customPrompt ?? prompt).trim();
-    if (!activePrompt || !file) return;
+    if (!activePrompt || !file || applyingAi) return;
 
-    const updatedLine = `+ [AI Update] ${activePrompt}`;
-    setContent((prev) => `${prev.trimEnd()}\n${updatedLine}`);
-    setHasAiChanges(true);
-    setMessages((prev) => [
-      ...prev,
-      { role: 'user', text: activePrompt },
-      {
-        role: 'ai',
-        text: `Applied "${activePrompt}" to ${file.fileName}. Review the updated document on the left and save as a new version when ready.`,
-      },
-    ]);
+    setApplyingAi(true);
+    setMessages((prev) => [...prev, { role: 'user', text: activePrompt }]);
     if (!customPrompt) setPrompt('');
+
+    try {
+      const res = await apiClient.post<{ data?: { draft?: string } }>(
+        API_ENDPOINTS.AI.GENERATE,
+        {
+          title: file.fileName,
+          prompt: activePrompt,
+          currentDraft: content,
+          mode: 'refine',
+          model: 'gemini-3.8-flash',
+        },
+        { timeout: 120000 }
+      );
+      const nextDraft = res.data?.data?.draft?.trim();
+      if (nextDraft) {
+        setContent(nextDraft);
+        setHasAiChanges(true);
+      }
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'ai',
+          text: `Applied "${activePrompt}" to ${file.fileName}. Review the updated document on the left and save as a new version when ready.`,
+        },
+      ]);
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to apply AI change'
+      );
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'ai',
+          text: `Could not apply "${activePrompt}". Please try again.`,
+        },
+      ]);
+    } finally {
+      setApplyingAi(false);
+    }
   };
 
   const handleSave = () => {
@@ -94,13 +162,26 @@ export const FileAiSplitDrawer: React.FC<FileAiSplitDrawerProps> = ({
     onClose();
   };
 
+  const isPdf = Boolean(
+    file?.documentUrl?.toLowerCase().includes('.pdf') ||
+      file?.fileName?.toLowerCase().endsWith('.pdf')
+  );
+
   return (
     <FloatingDrawer
       title={file ? `${file.fileName} · ${file.version}` : 'Document & AI Assistant'}
       open={open}
       onClose={onClose}
-      size={920}
+      size={1240}
       destroyOnHidden
+      styles={{
+        body: {
+          overflow: 'hidden',
+          display: 'flex',
+          flexDirection: 'column',
+          height: '100%',
+        },
+      }}
       footer={
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
           <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-secondary)' }}>
@@ -132,7 +213,27 @@ export const FileAiSplitDrawer: React.FC<FileAiSplitDrawerProps> = ({
                 <FileText size={15} color="var(--color-primary)" />
                 Document
               </span>
-              <div style={{ display: 'flex', gap: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <Segmented
+                  size="small"
+                  value={viewMode}
+                  onChange={(v) => setViewMode(v as 'docs' | 'edit' | 'preview')}
+                  options={[
+                    { label: 'Docs View', value: 'docs' },
+                    { label: 'Edit', value: 'edit' },
+                    ...(isPdf && file.documentUrl
+                      ? [{ label: 'PDF Preview', value: 'preview' }]
+                      : []),
+                  ]}
+                />
+                {file.documentUrl && (
+                  <CustomButton
+                    size="small"
+                    variant="ghost"
+                    icon={<ExternalLink size={13} />}
+                    onClick={() => window.open(file.documentUrl, '_blank')}
+                  />
+                )}
                 <Tag style={{ margin: 0 }}>{file.dept}</Tag>
                 <Tag color={hasAiChanges ? 'purple' : 'success'} style={{ borderRadius: 9999, margin: 0 }}>
                   {hasAiChanges ? `${file.version} (Modified)` : file.version}
@@ -140,15 +241,51 @@ export const FileAiSplitDrawer: React.FC<FileAiSplitDrawerProps> = ({
               </div>
             </div>
 
-            <Input.TextArea
-              value={content}
-              onChange={(e) => {
-                setContent(e.target.value);
-                setHasAiChanges(true);
-              }}
-              rows={18}
-              className={styles.docEditor}
-            />
+            {viewMode === 'preview' && isPdf && file.documentUrl ? (
+              <iframe
+                src={file.documentUrl}
+                title={file.fileName}
+                style={{
+                  width: '100%',
+                  height: 460,
+                  border: '1px solid var(--border-color-light)',
+                  borderRadius: 'var(--radius-sm)',
+                }}
+              />
+            ) : extracting ? (
+              <div
+                style={{
+                  flex: 1,
+                  minHeight: 400,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 10,
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <Spin />
+                <span>Loading document content...</span>
+              </div>
+            ) : viewMode === 'docs' ? (
+              <WordDocumentViewer
+                fileName={file.fileName}
+                dept={file.dept}
+                version={file.version}
+                content={content}
+              />
+            ) : (
+              <Input.TextArea
+                value={content}
+                onChange={(e) => {
+                  setContent(e.target.value);
+                  setHasAiChanges(true);
+                }}
+                rows={18}
+                className={styles.docEditor}
+              />
+            )}
           </div>
 
           {/* Right Side: Floating AI Prompt Assistant */}
@@ -169,7 +306,8 @@ export const FileAiSplitDrawer: React.FC<FileAiSplitDrawerProps> = ({
                   key={qp}
                   type="button"
                   className={styles.promptChip}
-                  onClick={() => handleApplyPrompt(qp)}
+                  disabled={applyingAi}
+                  onClick={() => void handleApplyPrompt(qp)}
                 >
                   {qp}
                 </button>
@@ -197,7 +335,7 @@ export const FileAiSplitDrawer: React.FC<FileAiSplitDrawerProps> = ({
               onPressEnter={(e) => {
                 if (!e.shiftKey) {
                   e.preventDefault();
-                  handleApplyPrompt();
+                  void handleApplyPrompt();
                 }
               }}
             />
@@ -205,8 +343,9 @@ export const FileAiSplitDrawer: React.FC<FileAiSplitDrawerProps> = ({
             <CustomButton
               variant="ai"
               fullWidth
+              loading={applyingAi}
               icon={<Sparkles size={14} />}
-              onClick={() => handleApplyPrompt()}
+              onClick={() => void handleApplyPrompt()}
             >
               Apply AI change
             </CustomButton>

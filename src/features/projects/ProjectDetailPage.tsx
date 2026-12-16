@@ -24,9 +24,14 @@ import {
   ArrowRightLeft,
   Building2,
   Calendar,
+  ChevronDown,
+  ChevronRight,
   ExternalLink,
   FileText,
+  Folder,
   FolderKanban,
+  FolderOpen,
+  FolderPlus,
   RefreshCw,
   Send,
   Sparkles,
@@ -41,6 +46,7 @@ import {
   departmentService,
   projectDepartmentService,
   projectDocumentService,
+  projectFolderService,
   projectHandoverService,
   projectService,
   userService,
@@ -48,7 +54,9 @@ import {
   type DocumentReviewStatus,
   type EmployeeInfoResponse,
   type ProjectDepartmentResponse,
+  type ProjectDepartmentTreeResponse,
   type ProjectDocumentsResponse,
+  type ProjectFolderResponse,
   type ProjectHandoverResponse,
   type ProjectResponse,
   type UserResponse,
@@ -73,6 +81,13 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   const [project, setProject] = useState<ProjectResponse | null>(null);
   const [projectDept, setProjectDept] =
     useState<ProjectDepartmentResponse | null>(null);
+  const [projectDepts, setProjectDepts] = useState<ProjectDepartmentResponse[]>(
+    []
+  );
+  const [folders, setFolders] = useState<ProjectFolderResponse[]>([]);
+  const [projectTree, setProjectTree] = useState<
+    ProjectDepartmentTreeResponse[]
+  >([]);
   const [documents, setDocuments] = useState<ProjectDocumentsResponse[]>([]);
   const [handovers, setHandovers] = useState<ProjectHandoverResponse[]>([]);
   const [departments, setDepartments] = useState<DepartmentResponse[]>([]);
@@ -84,10 +99,22 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   const [deptDrawerOpen, setDeptDrawerOpen] = useState(false);
   const [empDrawerOpen, setEmpDrawerOpen] = useState(false);
   const [uploadDrawerOpen, setUploadDrawerOpen] = useState(false);
+  const [folderDrawerOpen, setFolderDrawerOpen] = useState(false);
   const [handoverDrawerOpen, setHandoverDrawerOpen] = useState(false);
   const [selectedFileForAi, setSelectedFileForAi] =
     useState<SplitDrawerFileTarget | null>(null);
   const [docDeptFilter, setDocDeptFilter] = useState<string>('All');
+  const [activeFolderId, setActiveFolderId] = useState<string | null>(null);
+  const [expandedFolderIds, setExpandedFolderIds] = useState<
+    Record<string, boolean>
+  >({});
+
+  const toggleFolderExpand = (folderId: string) => {
+    setExpandedFolderIds((prev) => ({
+      ...prev,
+      [folderId]: !prev[folderId],
+    }));
+  };
 
   const [fileList, setFileList] = useState<UploadFile[]>([]);
   const [deptForm] = Form.useForm<{
@@ -96,7 +123,14 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   }>();
   const [empForm] = Form.useForm<{ employeeIds: string[] }>();
   const [uploadForm] = Form.useForm<{
+    projectDepartmentId?: string;
+    folderId?: string;
     documentName: string;
+    description?: string;
+  }>();
+  const [folderForm] = Form.useForm<{
+    departmentId: string;
+    folderName: string;
     description?: string;
   }>();
   const [handoverForm] = Form.useForm<{
@@ -108,29 +142,49 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   const loadProjectBundle = useCallback(async () => {
     setLoading(true);
     try {
-      const [projRes, deptsRes, usersRes, handoversRes] = await Promise.all([
-        projectService.getById(projectCode),
-        departmentService.getAll(),
-        userService.getAll(),
-        projectHandoverService
-          .getByProject(projectCode)
-          .catch(() => ({ data: [] as ProjectHandoverResponse[] })),
-      ]);
+      const [projRes, deptsRes, usersRes, handoversRes, foldersRes, treeRes] =
+        await Promise.all([
+          projectService.getById(projectCode),
+          departmentService.getAll(),
+          userService.getAll(),
+          projectHandoverService
+            .getByProject(projectCode)
+            .catch(() => ({ data: [] as ProjectHandoverResponse[] })),
+          projectFolderService
+            .getByProject(projectCode)
+            .catch(() => ({ data: [] as ProjectFolderResponse[] })),
+          projectFolderService
+            .getTreeByProject(projectCode)
+            .catch(() => ({ data: [] as ProjectDepartmentTreeResponse[] })),
+        ]);
 
       setProject(projRes?.data ?? null);
       setDepartments(Array.isArray(deptsRes?.data) ? deptsRes.data : []);
       setAllUsers(Array.isArray(usersRes?.data) ? usersRes.data : []);
       setHandovers(Array.isArray(handoversRes?.data) ? handoversRes.data : []);
+      setFolders(Array.isArray(foldersRes?.data) ? foldersRes.data : []);
+      setProjectTree(Array.isArray(treeRes?.data) ? treeRes.data : []);
 
       let loadedPd: ProjectDepartmentResponse | null = null;
       try {
-        const pdRes = await projectDepartmentService.getByProject(projectCode);
-        loadedPd = Array.isArray(pdRes?.data)
-          ? (pdRes.data[0] ?? null)
-          : (pdRes?.data ?? null);
+        const allPdRes =
+          await projectDepartmentService.getAllByProject(projectCode);
+        const list = Array.isArray(allPdRes?.data) ? allPdRes.data : [];
+        setProjectDepts(list);
+        loadedPd = list[0] ?? null;
         setProjectDept(loadedPd);
       } catch {
-        setProjectDept(null);
+        try {
+          const pdRes = await projectDepartmentService.getByProject(projectCode);
+          loadedPd = Array.isArray(pdRes?.data)
+            ? (pdRes.data[0] ?? null)
+            : (pdRes?.data ?? null);
+          setProjectDept(loadedPd);
+          setProjectDepts(loadedPd ? [loadedPd] : []);
+        } catch {
+          setProjectDept(null);
+          setProjectDepts([]);
+        }
       }
 
       try {
@@ -170,51 +224,81 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
       projectHandoverService
         .getByProject(projectCode)
         .catch(() => ({ data: [] as ProjectHandoverResponse[] })),
+      projectFolderService
+        .getByProject(projectCode)
+        .catch(() => ({ data: [] as ProjectFolderResponse[] })),
+      projectFolderService
+        .getTreeByProject(projectCode)
+        .catch(() => ({ data: [] as ProjectDepartmentTreeResponse[] })),
     ])
-      .then(async ([projRes, deptsRes, usersRes, handoversRes]) => {
-        if (!active) return;
-        setProject(projRes?.data ?? null);
-        setDepartments(Array.isArray(deptsRes?.data) ? deptsRes.data : []);
-        setAllUsers(Array.isArray(usersRes?.data) ? usersRes.data : []);
-        setHandovers(
-          Array.isArray(handoversRes?.data) ? handoversRes.data : []
-        );
-
-        let loadedPd: ProjectDepartmentResponse | null = null;
-        try {
-          const pdRes =
-            await projectDepartmentService.getByProject(projectCode);
+      .then(
+        async ([
+          projRes,
+          deptsRes,
+          usersRes,
+          handoversRes,
+          foldersRes,
+          treeRes,
+        ]) => {
           if (!active) return;
-          loadedPd = Array.isArray(pdRes?.data)
-            ? (pdRes.data[0] ?? null)
-            : (pdRes?.data ?? null);
-          setProjectDept(loadedPd);
-        } catch {
-          if (active) setProjectDept(null);
-        }
+          setProject(projRes?.data ?? null);
+          setDepartments(Array.isArray(deptsRes?.data) ? deptsRes.data : []);
+          setAllUsers(Array.isArray(usersRes?.data) ? usersRes.data : []);
+          setHandovers(
+            Array.isArray(handoversRes?.data) ? handoversRes.data : []
+          );
+          setFolders(Array.isArray(foldersRes?.data) ? foldersRes.data : []);
+          setProjectTree(Array.isArray(treeRes?.data) ? treeRes.data : []);
 
-        try {
-          const docsRes = await projectDocumentService.getByProject(projectCode);
-          if (!active) return;
-          setDocuments(Array.isArray(docsRes?.data) ? docsRes.data : []);
-        } catch {
-          if (loadedPd?.departmentInfoResponse?.id) {
+          let loadedPd: ProjectDepartmentResponse | null = null;
+          try {
+            const allPdRes =
+              await projectDepartmentService.getAllByProject(projectCode);
+            if (!active) return;
+            const list = Array.isArray(allPdRes?.data) ? allPdRes.data : [];
+            setProjectDepts(list);
+            loadedPd = list[0] ?? null;
+            setProjectDept(loadedPd);
+          } catch {
             try {
-              const deptDocsRes = await projectDocumentService.getByDepartment(
-                loadedPd.departmentInfoResponse.id
-              );
+              const pdRes =
+                await projectDepartmentService.getByProject(projectCode);
               if (!active) return;
-              setDocuments(
-                Array.isArray(deptDocsRes?.data) ? deptDocsRes.data : []
-              );
+              loadedPd = Array.isArray(pdRes?.data)
+                ? (pdRes.data[0] ?? null)
+                : (pdRes?.data ?? null);
+              setProjectDept(loadedPd);
+              setProjectDepts(loadedPd ? [loadedPd] : []);
             } catch {
-              if (active) setDocuments([]);
+              if (active) {
+                setProjectDept(null);
+                setProjectDepts([]);
+              }
             }
-          } else if (active) {
-            setDocuments([]);
           }
-        }
-      })
+
+          try {
+            const docsRes = await projectDocumentService.getByProject(projectCode);
+            if (!active) return;
+            setDocuments(Array.isArray(docsRes?.data) ? docsRes.data : []);
+          } catch {
+            if (loadedPd?.departmentInfoResponse?.id) {
+              try {
+                const deptDocsRes = await projectDocumentService.getByDepartment(
+                  loadedPd.departmentInfoResponse.id
+                );
+                if (!active) return;
+                setDocuments(
+                  Array.isArray(deptDocsRes?.data) ? deptDocsRes.data : []
+                );
+              } catch {
+                if (active) setDocuments([]);
+              }
+            } else if (active) {
+              setDocuments([]);
+            }
+          }
+        })
       .catch((err) => {
         if (!active) return;
         notify.error(
@@ -290,10 +374,13 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   };
 
   const handleUploadDocument = async (values: {
+    projectDepartmentId?: string;
+    folderId?: string;
     documentName: string;
     description?: string;
   }) => {
-    if (!projectDept) {
+    const targetPdId = values.projectDepartmentId || projectDept?.id;
+    if (!targetPdId) {
       notify.warning('Assign a department to this project first.');
       return;
     }
@@ -305,7 +392,8 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
     setSubmitting(true);
     try {
       const uploadRes = await projectDocumentService.upload({
-        projectDepartmentId: projectDept.id,
+        projectDepartmentId: targetPdId,
+        folderId: values.folderId || activeFolderId || undefined,
         documentName: values.documentName.trim(),
         documentUrl: rawFile,
         description: values.description?.trim() || undefined,
@@ -324,6 +412,54 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
       );
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleCreateFolder = async (values: {
+    departmentId: string;
+    folderName: string;
+    description?: string;
+  }) => {
+    setSubmitting(true);
+    try {
+      const matchedPd = projectDepts.find(
+        (pd) => pd.departmentInfoResponse?.id === values.departmentId
+      );
+      const res = await projectFolderService.create({
+        projectId: projectCode,
+        departmentId: values.departmentId,
+        projectDepartmentId: matchedPd?.id,
+        folderName: values.folderName.trim(),
+        description: values.description?.trim() || undefined,
+      });
+      if (res?.data) {
+        setFolders((prev) => [...prev, res.data]);
+      }
+      notify.success(`Folder "${values.folderName.trim()}" created.`);
+      setFolderDrawerOpen(false);
+      folderForm.resetFields();
+      await loadProjectBundle();
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to create folder'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteFolder = async (folderId: string) => {
+    try {
+      await projectFolderService.remove(folderId);
+      setFolders((prev) => prev.filter((f) => f.id !== folderId));
+      if (activeFolderId === folderId) {
+        setActiveFolderId(null);
+      }
+      notify.success('Folder deleted.');
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to delete folder'
+      );
     }
   };
 
@@ -346,10 +482,28 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   }) => {
     setSubmitting(true);
     try {
+      let resolvedToProjectDepartmentId = values.toProjectDepartmentId;
+      const isRawDepartmentId = departments.some(
+        (d) => d.id === values.toProjectDepartmentId
+      );
+      if (isRawDepartmentId) {
+        try {
+          const created = await projectDepartmentService.create({
+            projectId: projectCode,
+            departmentId: values.toProjectDepartmentId,
+          });
+          if (created?.data?.id) {
+            resolvedToProjectDepartmentId = created.data.id;
+          }
+        } catch {
+          // Department may already be assigned to this project; backend resolves by departmentId
+        }
+      }
+
       await projectHandoverService.create({
         projectId: projectCode,
         fromProjectDepartmentId: values.fromProjectDepartmentId,
-        toProjectDepartmentId: values.toProjectDepartmentId,
+        toProjectDepartmentId: resolvedToProjectDepartmentId,
         remarks: values.remarks?.trim() || undefined,
       });
       notify.success('Project handover recorded.');
@@ -435,6 +589,22 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
         dept ? <Tag style={{ margin: 0 }}>{dept}</Tag> : '—',
     },
     {
+      title: 'Folder',
+      dataIndex: 'folderName',
+      key: 'folderName',
+      render: (folder?: string) =>
+        folder ? (
+          <Tag
+            icon={<Folder size={11} style={{ marginRight: 4 }} />}
+            style={{ margin: 0 }}
+          >
+            {folder}
+          </Tag>
+        ) : (
+          <span style={{ color: 'var(--text-muted)' }}>Root</span>
+        ),
+    },
+    {
       title: 'Status',
       key: 'reviewStatus',
       render: (_, record) => {
@@ -478,45 +648,48 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                 />
               </Tooltip>
             )}
-          <Tooltip title="Inspect with AI">
-            <CustomButton
-              size="small"
-              variant="ghost"
-              icon={<Sparkles size={14} />}
-              onClick={() =>
-                setSelectedFileForAi({
-                  fileKey: record.id,
-                  fileName: record.documentName,
-                  dept:
-                    projectDept?.departmentInfoResponse?.name ?? 'Department',
-                  version: 'Live',
-                  lines: [
-                    `Document: ${record.documentName}`,
-                    record.description
-                      ? `Description: ${record.description}`
-                      : 'No description provided.',
-                  ],
-                })
-              }
-            />
-          </Tooltip>
-          <Popconfirm
-            title="Delete document"
-            description={`Delete ${record.documentName}?`}
-            okText="Delete"
-            cancelText="Cancel"
-            okButtonProps={{ danger: true }}
-            onConfirm={() => void handleDeleteDocument(record.id)}
-          >
-            <Tooltip title="Delete">
+            <Tooltip title="Inspect with AI">
               <CustomButton
                 size="small"
                 variant="ghost"
-                icon={<Trash2 size={14} />}
+                icon={<Sparkles size={14} />}
+                onClick={() =>
+                  setSelectedFileForAi({
+                    fileKey: record.id,
+                    fileName: record.documentName,
+                    dept:
+                      record.departmentName ??
+                      projectDept?.departmentInfoResponse?.name ??
+                      'Department',
+                    version: record.version || 'Rev A',
+                    documentUrl: record.documentUrl,
+                    lines: [
+                      `Document: ${record.documentName}`,
+                      record.description
+                        ? `Description: ${record.description}`
+                        : 'No description provided.',
+                    ],
+                  })
+                }
               />
             </Tooltip>
-          </Popconfirm>
-        </div>
+            <Popconfirm
+              title="Delete document"
+              description={`Delete ${record.documentName}?`}
+              okText="Delete"
+              cancelText="Cancel"
+              okButtonProps={{ danger: true }}
+              onConfirm={() => void handleDeleteDocument(record.id)}
+            >
+              <Tooltip title="Delete">
+                <CustomButton
+                  size="small"
+                  variant="ghost"
+                  icon={<Trash2 size={14} />}
+                />
+              </Tooltip>
+            </Popconfirm>
+          </div>
         );
       },
     },
@@ -565,25 +738,89 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
     [projectDept]
   );
 
-  const docDepartmentNames = useMemo(
-    () =>
-      Array.from(
-        new Set(documents.map((d) => d.departmentName || 'Unassigned'))
-      ),
-    [documents]
+  const docDepartmentNames = useMemo(() => {
+    const names = new Set<string>();
+    projectDepts.forEach((pd) => {
+      if (pd.departmentInfoResponse?.name) {
+        names.add(pd.departmentInfoResponse.name);
+      }
+    });
+    folders.forEach((f) => {
+      if (f.departmentName) names.add(f.departmentName);
+    });
+    documents.forEach((d) => {
+      names.add(d.departmentName || 'Unassigned');
+    });
+    return Array.from(names);
+  }, [documents, folders, projectDepts]);
+
+  const activeFolder = useMemo(
+    () => folders.find((f) => f.id === activeFolderId) ?? null,
+    [activeFolderId, folders]
   );
 
-  const groupedDocuments = useMemo(() => {
-    const groups = new Map<string, ProjectDocumentsResponse[]>();
-    for (const doc of documents) {
-      const dept = doc.departmentName || 'Unassigned';
-      if (docDeptFilter !== 'All' && dept !== docDeptFilter) continue;
-      const list = groups.get(dept) ?? [];
-      list.push(doc);
-      groups.set(dept, list);
-    }
-    return Array.from(groups.entries());
-  }, [documents, docDeptFilter]);
+  const openFolderDrawer = () => {
+    const matchedPd =
+      projectDepts.find(
+        (pd) => pd.departmentInfoResponse?.name === docDeptFilter
+      ) ?? projectDept;
+    folderForm.setFieldsValue({
+      departmentId: matchedPd?.departmentInfoResponse?.id,
+      folderName: '',
+      description: '',
+    });
+    setFolderDrawerOpen(true);
+  };
+
+  const openUploadDrawer = () => {
+    const matchedPd =
+      (activeFolder?.projectDepartmentId
+        ? projectDepts.find((pd) => pd.id === activeFolder.projectDepartmentId)
+        : undefined) ??
+      projectDepts.find(
+        (pd) => pd.departmentInfoResponse?.name === docDeptFilter
+      ) ??
+      projectDept;
+    uploadForm.setFieldsValue({
+      projectDepartmentId: matchedPd?.id,
+      folderId: activeFolderId ?? undefined,
+      documentName: '',
+      description: '',
+    });
+    setFileList([]);
+    setUploadDrawerOpen(true);
+  };
+
+  const visibleDeptTree = useMemo(() => {
+    const source: ProjectDepartmentTreeResponse[] =
+      projectTree.length > 0
+        ? projectTree
+        : docDepartmentNames.map((deptName) => {
+          const deptFolders = folders.filter(
+            (f) => f.departmentName === deptName
+          );
+          const deptDocs = documents.filter(
+            (d) => (d.departmentName || 'Unassigned') === deptName
+          );
+          return {
+            departmentId: deptFolders[0]?.departmentId ?? deptName,
+            departmentName: deptName,
+            projectDepartmentId: deptFolders[0]?.projectDepartmentId,
+            folders: deptFolders.map((f) => ({
+              folderId: f.id,
+              folderName: f.folderName,
+              description: f.description,
+              createdBy: f.createdBy,
+              createdAt: f.createdAt,
+              files: deptDocs.filter((d) => d.folderId === f.id),
+            })),
+            rootFiles: deptDocs.filter((d) => !d.folderId),
+          };
+        });
+
+    if (docDeptFilter === 'All') return source;
+    return source.filter((d) => d.departmentName === docDeptFilter);
+  }, [docDeptFilter, docDepartmentNames, documents, folders, projectTree]);
 
   return (
     <div className={styles.page}>
@@ -816,83 +1053,308 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                   key: 'documents',
                   label: `Documents (${documents.length})`,
                   children: (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                      {docDepartmentNames.length > 0 && (
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                          <Segmented
-                            size="middle"
-                            value={docDeptFilter}
-                            onChange={(val) => setDocDeptFilter(String(val))}
-                            options={[
-                              {
-                                label: `All departments (${documents.length})`,
-                                value: 'All',
-                              },
-                              ...docDepartmentNames.map((dept) => ({
-                                label: `${dept} (${
-                                  documents.filter(
-                                    (d) =>
-                                      (d.departmentName || 'Unassigned') === dept
-                                  ).length
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          flexWrap: 'wrap',
+                          gap: 10,
+                        }}
+                      >
+                        <Segmented
+                          size="middle"
+                          value={docDeptFilter}
+                          onChange={(val) => {
+                            setDocDeptFilter(String(val));
+                            setActiveFolderId(null);
+                          }}
+                          options={[
+                            {
+                              label: `All departments (${documents.length})`,
+                              value: 'All',
+                            },
+                            ...docDepartmentNames.map((dept) => ({
+                              label: `${dept} (${documents.filter(
+                                (d) =>
+                                  (d.departmentName || 'Unassigned') === dept
+                              ).length
                                 })`,
-                                value: dept,
-                              })),
-                            ]}
-                          />
-                        </div>
-                      )}
+                              value: dept,
+                            })),
+                          ]}
+                        />
 
-                      {groupedDocuments.length === 0 ? (
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                          <CustomButton
+                            size="middle"
+                            variant="default"
+                            icon={<FolderPlus size={14} />}
+                            onClick={openFolderDrawer}
+                          >
+                            New folder
+                          </CustomButton>
+                          <CustomButton
+                            size="middle"
+                            variant="primary"
+                            icon={<UploadIcon size={14} />}
+                            onClick={openUploadDrawer}
+                            disabled={projectDepts.length === 0 && !projectDept}
+                          >
+                            Upload file
+                          </CustomButton>
+                        </div>
+                      </div>
+
+                      {visibleDeptTree.length === 0 ? (
                         <Card className={styles.card}>
                           <EmptyState
                             icon={<FileText size={20} strokeWidth={1.8} />}
-                            title="No documents uploaded yet"
-                            description="Upload project files to organize them by department and submit for approval."
+                            title="No folders or documents yet"
+                            description="Create folders per department and upload project files to organize your work."
                           />
                         </Card>
                       ) : (
-                        groupedDocuments.map(([deptName, deptDocs]) => (
-                          <Card
-                            key={deptName}
-                            className={styles.card}
-                            styles={{ body: { padding: 0 } }}
-                          >
-                            <div
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                padding: '12px 16px',
-                                borderBottom: '1px solid var(--border-color-light)',
-                              }}
+                        visibleDeptTree.map((deptNode) => {
+                          const totalDeptFiles =
+                            deptNode.folders.reduce(
+                              (sum, f) => sum + (f.files?.length ?? 0),
+                              0
+                            ) + (deptNode.rootFiles?.length ?? 0);
+
+                          return (
+                            <Card
+                              key={deptNode.departmentId || deptNode.departmentName}
+                              className={styles.card}
+                              styles={{ body: { padding: 0 } }}
                             >
-                              <span
+                              {/* Department Header */}
+                              <div
                                 style={{
-                                  display: 'inline-flex',
+                                  display: 'flex',
                                   alignItems: 'center',
-                                  gap: 8,
-                                  fontWeight: 600,
-                                  color: 'var(--text-heading)',
+                                  justifyContent: 'space-between',
+                                  padding: '12px 16px',
+                                  borderBottom:
+                                    '1px solid var(--border-color-light)',
+                                  backgroundColor: 'var(--bg-table-header)',
                                 }}
                               >
-                                <Building2 size={15} color="var(--color-primary)" />
-                                {deptName}
-                              </span>
-                              <Tag style={{ borderRadius: 9999, margin: 0 }}>
-                                {deptDocs.length}{' '}
-                                {deptDocs.length === 1 ? 'file' : 'files'}
-                              </Tag>
-                            </div>
-                            <Table<ProjectDocumentsResponse>
-                              rowKey="id"
-                              columns={documentColumns}
-                              dataSource={deptDocs}
-                              size="small"
-                              scroll={{ x: 'max-content' }}
-                              pagination={false}
-                            />
-                          </Card>
-                        ))
+                                <span
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 8,
+                                    fontWeight: 600,
+                                    color: 'var(--text-heading)',
+                                  }}
+                                >
+                                  <Building2
+                                    size={15}
+                                    color="var(--color-primary)"
+                                  />
+                                  {deptNode.departmentName}
+                                </span>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                  <Tag style={{ borderRadius: 9999, margin: 0 }}>
+                                    {deptNode.folders.length}{' '}
+                                    {deptNode.folders.length === 1
+                                      ? 'folder'
+                                      : 'folders'}{' '}
+                                    · {totalDeptFiles}{' '}
+                                    {totalDeptFiles === 1 ? 'file' : 'files'}
+                                  </Tag>
+                                </div>
+                              </div>
+
+                              {/* Expandable Folders List */}
+                              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                                {deptNode.folders.map((folder) => {
+                                  const isExpanded = Boolean(
+                                    expandedFolderIds[folder.folderId]
+                                  );
+                                  const files = folder.files ?? [];
+                                  return (
+                                    <div
+                                      key={folder.folderId}
+                                      style={{
+                                        borderBottom:
+                                          '1px solid var(--border-color-light)',
+                                      }}
+                                    >
+                                      <div
+                                        onClick={() =>
+                                          toggleFolderExpand(folder.folderId)
+                                        }
+                                        style={{
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'space-between',
+                                          padding: '10px 16px',
+                                          cursor: 'pointer',
+                                          backgroundColor: isExpanded
+                                            ? 'var(--bg-soft)'
+                                            : 'transparent',
+                                          transition: 'background-color 0.15s ease',
+                                        }}
+                                      >
+                                        <div
+                                          style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: 8,
+                                            minWidth: 0,
+                                          }}
+                                        >
+                                          {isExpanded ? (
+                                            <ChevronDown
+                                              size={15}
+                                              color="var(--text-secondary)"
+                                            />
+                                          ) : (
+                                            <ChevronRight
+                                              size={15}
+                                              color="var(--text-secondary)"
+                                            />
+                                          )}
+                                          {isExpanded ? (
+                                            <FolderOpen
+                                              size={16}
+                                              color="var(--color-primary)"
+                                            />
+                                          ) : (
+                                            <Folder
+                                              size={16}
+                                              color="var(--color-primary)"
+                                            />
+                                          )}
+                                          <span
+                                            style={{
+                                              fontWeight: 600,
+                                              color: 'var(--text-heading)',
+                                            }}
+                                          >
+                                            {folder.folderName}
+                                          </span>
+                                          <Tag
+                                            style={{
+                                              borderRadius: 9999,
+                                              margin: 0,
+                                            }}
+                                          >
+                                            {files.length}{' '}
+                                            {files.length === 1 ? 'file' : 'files'}
+                                          </Tag>
+                                        </div>
+
+                                        <div
+                                          style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: 6,
+                                          }}
+                                          onClick={(e) => e.stopPropagation()}
+                                        >
+                                          <CustomButton
+                                            size="small"
+                                            variant="default"
+                                            icon={<UploadIcon size={12} />}
+                                            onClick={() => {
+                                              uploadForm.setFieldsValue({
+                                                projectDepartmentId:
+                                                  deptNode.projectDepartmentId ||
+                                                  projectDept?.id,
+                                                folderId: folder.folderId,
+                                                documentName: '',
+                                                description: '',
+                                              });
+                                              setFileList([]);
+                                              setUploadDrawerOpen(true);
+                                            }}
+                                          >
+                                            Upload
+                                          </CustomButton>
+                                          <Popconfirm
+                                            title="Delete folder?"
+                                            onConfirm={() =>
+                                              void handleDeleteFolder(
+                                                folder.folderId
+                                              )
+                                            }
+                                          >
+                                            <CustomButton
+                                              size="small"
+                                              variant="ghost"
+                                              icon={<Trash2 size={13} />}
+                                            />
+                                          </Popconfirm>
+                                        </div>
+                                      </div>
+
+                                      {isExpanded && (
+                                        <div
+                                          style={{
+                                            paddingLeft: 24,
+                                            borderTop:
+                                              '1px solid var(--border-color-light)',
+                                            backgroundColor: 'var(--bg-card)',
+                                          }}
+                                        >
+                                          {files.length === 0 ? (
+                                            <div
+                                              style={{
+                                                padding: '14px 16px',
+                                                fontSize: 'var(--font-size-xs)',
+                                                color: 'var(--text-secondary)',
+                                              }}
+                                            >
+                                              No files in this folder yet.
+                                            </div>
+                                          ) : (
+                                            <Table<ProjectDocumentsResponse>
+                                              rowKey="id"
+                                              columns={documentColumns}
+                                              dataSource={files}
+                                              size="small"
+                                              scroll={{ x: 'max-content' }}
+                                              pagination={false}
+                                            />
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+
+                                {/* Root / Unfiled files in this department */}
+                                {(deptNode.rootFiles?.length ?? 0) > 0 && (
+                                  <Table<ProjectDocumentsResponse>
+                                    rowKey="id"
+                                    columns={documentColumns}
+                                    dataSource={deptNode.rootFiles}
+                                    size="small"
+                                    scroll={{ x: 'max-content' }}
+                                    pagination={false}
+                                  />
+                                )}
+
+                                {deptNode.folders.length === 0 &&
+                                  (deptNode.rootFiles?.length ?? 0) === 0 && (
+                                    <div
+                                      style={{
+                                        padding: '16px',
+                                        fontSize: 'var(--font-size-sm)',
+                                        color: 'var(--text-secondary)',
+                                      }}
+                                    >
+                                      No folders or files in {deptNode.departmentName} yet.
+                                    </div>
+                                  )}
+                              </div>
+                            </Card>
+                          );
+                        })
                       )}
                     </div>
                   ),
@@ -1074,6 +1536,33 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
           layout="vertical"
           onFinish={(v) => void handleUploadDocument(v)}
         >
+          {projectDepts.length > 0 && (
+            <Form.Item
+              label="Department"
+              name="projectDepartmentId"
+              rules={[{ required: true, message: 'Select department' }]}
+            >
+              <Select
+                placeholder="Select department"
+                options={projectDepts.map((pd) => ({
+                  label: pd.departmentInfoResponse?.name || 'Department',
+                  value: pd.id,
+                }))}
+              />
+            </Form.Item>
+          )}
+          {folders.length > 0 && (
+            <Form.Item label="Folder (optional)" name="folderId">
+              <Select
+                allowClear
+                placeholder="Root (no folder)"
+                options={folders.map((f) => ({
+                  label: `${f.departmentName ? `${f.departmentName} / ` : ''}${f.folderName}`,
+                  value: f.id,
+                }))}
+              />
+            </Form.Item>
+          )}
           <Form.Item
             label="Document name"
             name="documentName"
@@ -1095,6 +1584,64 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                 Select file
               </CustomButton>
             </Upload>
+          </Form.Item>
+        </Form>
+      </FloatingDrawer>
+
+      {/* New Folder Drawer */}
+      <FloatingDrawer
+        title="Create department folder"
+        open={folderDrawerOpen}
+        onClose={() => setFolderDrawerOpen(false)}
+        size={420}
+        destroyOnHidden
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <CustomButton
+              variant="default"
+              onClick={() => setFolderDrawerOpen(false)}
+            >
+              Cancel
+            </CustomButton>
+            <CustomButton
+              variant="primary"
+              loading={submitting}
+              onClick={() => folderForm.submit()}
+            >
+              Create folder
+            </CustomButton>
+          </div>
+        }
+      >
+        <Form
+          form={folderForm}
+          layout="vertical"
+          onFinish={(v) => void handleCreateFolder(v)}
+        >
+          <Form.Item
+            label="Department"
+            name="departmentId"
+            rules={[{ required: true, message: 'Select a department' }]}
+          >
+            <Select
+              showSearch
+              optionFilterProp="label"
+              placeholder="Select department"
+              options={departments.map((d) => ({
+                label: `${d.code} · ${d.departmentName}`,
+                value: d.id,
+              }))}
+            />
+          </Form.Item>
+          <Form.Item
+            label="Folder name"
+            name="folderName"
+            rules={[{ required: true, message: 'Enter folder name' }]}
+          >
+            <Input placeholder="e.g. P&ID Drawings, Datasheets, QA Reports" />
+          </Form.Item>
+          <Form.Item label="Description" name="description">
+            <Input.TextArea rows={2} placeholder="Optional folder notes..." />
           </Form.Item>
         </Form>
       </FloatingDrawer>

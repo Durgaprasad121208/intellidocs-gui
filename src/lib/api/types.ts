@@ -187,6 +187,29 @@ export interface UserDirectoryResponse {
 }
 
 /* ==========================================================================
+   Project Folders
+   ========================================================================== */
+export interface ProjectFolderRequest {
+  projectId: string;
+  departmentId?: string;
+  projectDepartmentId?: string;
+  folderName: string;
+  description?: string;
+}
+
+export interface ProjectFolderResponse {
+  id: string;
+  projectId: string;
+  departmentId: string;
+  departmentName?: string;
+  projectDepartmentId?: string;
+  folderName: string;
+  description?: string;
+  createdBy?: string;
+  createdAt?: string;
+}
+
+/* ==========================================================================
    Projects
    ========================================================================== */
 export interface ProjectRequest {
@@ -241,6 +264,7 @@ export interface ProjectDepartmentResponse {
    ========================================================================== */
 export interface ProjectDocumentsRequest {
   projectDepartmentId: string;
+  folderId?: string;
   documentName: string;
   documentUrl: File;
   description?: string;
@@ -263,6 +287,8 @@ export interface ProjectDocumentsResponse {
   projectName?: string;
   departmentId?: string;
   departmentName?: string;
+  folderId?: string;
+  folderName?: string;
   version?: string;
   reviewStatus?: DocumentReviewStatus;
   reviewComments?: string;
@@ -270,6 +296,29 @@ export interface ProjectDocumentsResponse {
   reviewedByName?: string;
   submittedAt?: string;
   reviewedAt?: string;
+  createdAt?: string;
+}
+
+/* ==========================================================================
+   Project Folders
+   ========================================================================== */
+export interface ProjectFolderRequest {
+  projectId: string;
+  departmentId?: string;
+  projectDepartmentId?: string;
+  folderName: string;
+  description?: string;
+}
+
+export interface ProjectFolderResponse {
+  id: string;
+  projectId: string;
+  departmentId: string;
+  departmentName?: string;
+  projectDepartmentId?: string;
+  folderName: string;
+  description?: string;
+  createdBy?: string;
   createdAt?: string;
 }
 
@@ -321,6 +370,29 @@ export interface AiChatResponse {
 }
 
 /* ==========================================================================
+   Project Folders
+   ========================================================================== */
+export interface ProjectFolderRequest {
+  projectId: string;
+  departmentId?: string;
+  projectDepartmentId?: string;
+  folderName: string;
+  description?: string;
+}
+
+export interface ProjectFolderResponse {
+  id: string;
+  projectId: string;
+  departmentId: string;
+  departmentName?: string;
+  projectDepartmentId?: string;
+  folderName: string;
+  description?: string;
+  createdBy?: string;
+  createdAt?: string;
+}
+
+/* ==========================================================================
    Document Versions
    ========================================================================== */
 export interface DocumentVersionUploadRequest {
@@ -348,6 +420,29 @@ export interface DocumentVersionResponse {
 }
 
 /* ==========================================================================
+   Project Folders
+   ========================================================================== */
+export interface ProjectFolderRequest {
+  projectId: string;
+  departmentId?: string;
+  projectDepartmentId?: string;
+  folderName: string;
+  description?: string;
+}
+
+export interface ProjectFolderResponse {
+  id: string;
+  projectId: string;
+  departmentId: string;
+  departmentName?: string;
+  projectDepartmentId?: string;
+  folderName: string;
+  description?: string;
+  createdBy?: string;
+  createdAt?: string;
+}
+
+/* ==========================================================================
    Audit Logs
    ========================================================================== */
 export interface AuditLogResponse {
@@ -365,5 +460,45 @@ export interface AuditLogResponse {
   severity?: 'Info' | 'Warning' | 'Critical' | string;
   ipAddress?: string;
   details?: string;
+  createdAt?: string;
+}
+
+export interface FolderWithFiles {
+  folderId: string;
+  folderName: string;
+  description?: string;
+  createdBy?: string;
+  createdAt?: string;
+  files: ProjectDocumentsResponse[];
+}
+
+export interface ProjectDepartmentTreeResponse {
+  departmentId: string;
+  departmentName: string;
+  projectDepartmentId?: string;
+  folders: FolderWithFiles[];
+  rootFiles: ProjectDocumentsResponse[];
+}
+
+/* ==========================================================================
+   Project Folders
+   ========================================================================== */
+export interface ProjectFolderRequest {
+  projectId: string;
+  departmentId?: string;
+  projectDepartmentId?: string;
+  folderName: string;
+  description?: string;
+}
+
+export interface ProjectFolderResponse {
+  id: string;
+  projectId: string;
+  departmentId: string;
+  departmentName?: string;
+  projectDepartmentId?: string;
+  folderName: string;
+  description?: string;
+  createdBy?: string;
   createdAt?: string;
 }

@@ -361,6 +361,7 @@ export const VersionHistoryTab: React.FC<VersionHistoryTabProps> = ({
                   fileName: r.fileName,
                   dept: r.dept,
                   version: r.version,
+                  documentUrl: r.documentUrl,
                   lines: r.lines,
                 })
               }
