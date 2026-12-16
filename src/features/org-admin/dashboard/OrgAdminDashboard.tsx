@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Card, Col, Progress, Row } from 'antd';
 import {
   ArrowLeftRight,
@@ -15,6 +15,9 @@ import {
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { CustomButton } from '@/components/ui';
+import { departmentService, projectService, userService } from '@/lib/api';
+import { useAppSelector } from '@/redux/hooks';
+import { ROUTES } from '@/constants/routes';
 import {
   DEPT_PROJECTS_PROGRESS,
   ORG_KPI_ITEMS,
@@ -35,15 +38,62 @@ const KPI_ICONS: Record<OrgKpiItem['iconName'], React.ReactNode> = {
 
 export const OrgAdminDashboard: React.FC = () => {
   const router = useRouter();
+  const authName = useAppSelector((s) => s.auth.name || s.auth.username);
+  const [counts, setCounts] = useState<{
+    departments?: number;
+    users?: number;
+    projects?: number;
+  }>({});
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      departmentService.getAll().catch(() => null),
+      userService.getAll().catch(() => null),
+      projectService.getAll({ page: 0, size: 1 }).catch(() => null),
+    ]).then(([deptRes, userRes, projRes]) => {
+      if (!active) return;
+      setCounts({
+        departments: Array.isArray(deptRes?.data)
+          ? deptRes.data.length
+          : undefined,
+        users: Array.isArray(userRes?.data) ? userRes.data.length : undefined,
+        projects: projRes?.data?.totalElements,
+      });
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const kpiItems = useMemo(
+    () =>
+      ORG_KPI_ITEMS.map((item, idx) => {
+        if (idx === 0 && counts.departments !== undefined) {
+          return { ...item, value: String(counts.departments) };
+        }
+        if (idx === 1 && counts.users !== undefined) {
+          return { ...item, value: String(counts.users) };
+        }
+        if (idx === 2 && counts.projects !== undefined) {
+          return { ...item, value: String(counts.projects) };
+        }
+        return item;
+      }),
+    [counts]
+  );
 
   return (
     <div className={styles.dashboard}>
       {/* Page Header */}
       <div className={styles.pageHeader}>
         <div>
-          <h1 className={styles.pageTitle}>Good evening, Arjun</h1>
+          <h1 className={styles.pageTitle}>
+            {authName ? `Welcome back, ${authName}` : 'Organisation overview'}
+          </h1>
           <p className={styles.pageSubtitle}>
-            Enggis Group · Mantix Digital, Nexsys Automations and Stability. Sample data.
+            Live counts synced with IntelliDocs alongside department activity.
           </p>
         </div>
 
@@ -51,7 +101,7 @@ export const OrgAdminDashboard: React.FC = () => {
           <CustomButton
             variant="default"
             icon={<UserPlus size={15} strokeWidth={1.8} />}
-            onClick={() => router.push('/org-admin/users')}
+            onClick={() => router.push(ROUTES.ORG_ADMIN.USERS)}
           >
             Invite users
           </CustomButton>
@@ -67,7 +117,7 @@ export const OrgAdminDashboard: React.FC = () => {
 
       {/* 5-Column KPI Row */}
       <div className={styles.kpiGrid}>
-        {ORG_KPI_ITEMS.map((item) => (
+        {kpiItems.map((item) => (
           <Card
             key={item.id}
             className={styles.card}

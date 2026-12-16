@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Card,
   Form,
@@ -13,24 +13,25 @@ import {
   Upload,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
+import type { UploadFile } from 'antd/es/upload/interface';
 import {
   ArrowLeftRight,
-  Download,
+  ExternalLink,
   FileText,
   GitCompare,
-  Pencil,
   Sparkles,
   Upload as UploadIcon,
 } from 'lucide-react';
-import { CustomButton, FloatingDrawer } from '@/components/ui';
+import { CustomButton, EmptyState, FloatingDrawer } from '@/components/ui';
+import {
+  documentVersionService,
+  type DocumentVersionResponse,
+  type ProjectDocumentsResponse,
+} from '@/lib/api';
 import { notify } from '@/lib/utils/notification';
 import {
-  DOCUMENT_VERSION_HISTORIES,
-  DocumentVersionHistory,
-} from '../data/projectDetailData';
-import {
   FileAiSplitDrawer,
-  SplitDrawerFileTarget,
+  type SplitDrawerFileTarget,
 } from './FileAiSplitDrawer';
 import styles from './VersionHistoryTab.module.css';
 
@@ -38,13 +39,14 @@ type DiffViewMode = 'side-by-side' | 'unified';
 
 interface FlatFileOption {
   id: string;
-  fileKey: string;
+  documentId: string;
   fileName: string;
   dept: string;
   version: string;
   author: string;
   date: string;
   summary: string;
+  documentUrl?: string;
   lines: string[];
 }
 
@@ -53,17 +55,11 @@ interface DiffRow {
   text: string;
 }
 
-interface UploadVersionFormValues {
-  fileKey: string;
-  version: string;
-  summary: string;
-  content: string;
-}
-
-interface EditFileFormValues {
-  version: string;
-  summary: string;
-  content: string;
+export interface VersionHistoryTabProps {
+  projectId?: string;
+  documents: ProjectDocumentsResponse[];
+  projectDepartmentId?: string | null;
+  onUploaded?: () => Promise<void> | void;
 }
 
 const computeLineDiff = (leftLines: string[], rightLines: string[]): DiffRow[] => {
@@ -88,154 +84,225 @@ const computeLineDiff = (leftLines: string[], rightLines: string[]): DiffRow[] =
   return rows;
 };
 
-export const VersionHistoryTab: React.FC = () => {
-  const [histories, setHistories] = useState<DocumentVersionHistory[]>(
-    DOCUMENT_VERSION_HISTORIES
-  );
+function buildVersionLines(item: {
+  documentName: string;
+  departmentName?: string;
+  version?: string;
+  reviewStatus?: string;
+  uploadedByName?: string;
+  summary?: string;
+}): string[] {
+  const lines = [
+    `Document: ${item.documentName}`,
+    `Department: ${item.departmentName || 'Unassigned'}`,
+    `Version: ${item.version || 'Rev A'}`,
+    `Status: ${item.reviewStatus || 'DRAFT'}`,
+    `Uploaded by: ${item.uploadedByName || 'Team'}`,
+  ];
+  if (item.summary) {
+    item.summary
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .forEach((l) => lines.push(l));
+  }
+  return lines;
+}
+
+export const VersionHistoryTab: React.FC<VersionHistoryTabProps> = ({
+  projectId,
+  documents,
+  onUploaded,
+}) => {
+  const [versions, setVersions] = useState<DocumentVersionResponse[]>([]);
+  const [loadingVersions, setLoadingVersions] = useState(false);
+
+  const loadVersions = useCallback(async () => {
+    if (!projectId) return;
+    setLoadingVersions(true);
+    try {
+      const res = await documentVersionService.getByProject(projectId);
+      setVersions(Array.isArray(res?.data) ? res.data : []);
+    } catch {
+      setVersions([]);
+    } finally {
+      setLoadingVersions(false);
+    }
+  }, [projectId]);
+
+  useEffect(() => {
+    if (!projectId) return;
+    let active = true;
+    documentVersionService
+      .getByProject(projectId)
+      .then((res) => {
+        if (!active) return;
+        setVersions(Array.isArray(res?.data) ? res.data : []);
+      })
+      .catch(() => {
+        if (active) setVersions([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [projectId]);
 
   const allFileOptions: FlatFileOption[] = useMemo(() => {
-    const items: FlatFileOption[] = [];
-    for (const doc of histories) {
-      for (const ver of doc.versions) {
-        items.push({
-          id: `${doc.fileKey}::${ver.version}`,
-          fileKey: doc.fileKey,
-          fileName: doc.fileName,
-          dept: doc.dept,
-          version: ver.version,
-          author: ver.author,
-          date: ver.date,
-          summary: ver.summary,
-          lines: ver.lines,
-        });
-      }
+    if (versions.length > 0) {
+      return versions.map((v) => ({
+        id: v.id,
+        documentId: v.documentId,
+        fileName: v.documentName,
+        dept: v.departmentName || 'Dept',
+        version: v.version || 'Rev A',
+        author: v.uploadedByName || 'Team',
+        date: v.createdAt
+          ? new Date(v.createdAt).toLocaleDateString()
+          : 'Recent',
+        summary: v.summary || 'Uploaded project document',
+        documentUrl: v.documentUrl,
+        lines: buildVersionLines({
+          documentName: v.documentName,
+          departmentName: v.departmentName,
+          version: v.version,
+          reviewStatus: v.reviewStatus,
+          uploadedByName: v.uploadedByName,
+          summary: v.summary,
+        }),
+      }));
     }
-    return items;
-  }, [histories]);
 
-  const [leftFileId, setLeftFileId] = useState(
-    allFileOptions[1]?.id ?? allFileOptions[0].id
-  );
-  const [rightFileId, setRightFileId] = useState(allFileOptions[0].id);
+    return documents.map((doc) => ({
+      id: doc.id,
+      documentId: doc.id,
+      fileName: doc.documentName,
+      dept: doc.departmentName || 'Dept',
+      version: doc.version || 'Rev A',
+      author: doc.uploadedByName || 'Team',
+      date: doc.createdAt
+        ? new Date(doc.createdAt).toLocaleDateString()
+        : 'Recent',
+      summary: doc.description || 'Uploaded project document',
+      documentUrl: doc.documentUrl,
+      lines: buildVersionLines({
+        documentName: doc.documentName,
+        departmentName: doc.departmentName,
+        version: doc.version,
+        reviewStatus: doc.reviewStatus,
+        uploadedByName: doc.uploadedByName,
+        summary: doc.description,
+      }),
+    }));
+  }, [documents, versions]);
+
+  const [leftFileId, setLeftFileId] = useState<string>('');
+  const [rightFileId, setRightFileId] = useState<string>('');
   const [viewMode, setViewMode] = useState<DiffViewMode>('side-by-side');
-
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [editingFile, setEditingFile] = useState<FlatFileOption | null>(null);
-  const [aiFileTarget, setAiFileTarget] = useState<SplitDrawerFileTarget | null>(
+  const [submitting, setSubmitting] = useState(false);
+  const [fileList, setFileList] = useState<UploadFile[]>([]);
+  const [splitTarget, setSplitTarget] = useState<SplitDrawerFileTarget | null>(
     null
   );
-  const [uploadForm] = Form.useForm<UploadVersionFormValues>();
-  const [editForm] = Form.useForm<EditFileFormValues>();
+  const [uploadForm] = Form.useForm<{
+    documentId: string;
+    versionLabel?: string;
+    summary?: string;
+  }>();
 
-  const leftFile =
-    allFileOptions.find((f) => f.id === leftFileId) ?? allFileOptions[0];
-  const rightFile =
-    allFileOptions.find((f) => f.id === rightFileId) ?? allFileOptions[0];
+  const leftFile = useMemo(
+    () =>
+      allFileOptions.find((f) => f.id === leftFileId) ??
+      allFileOptions[1] ??
+      allFileOptions[0],
+    [allFileOptions, leftFileId]
+  );
+
+  const rightFile = useMemo(
+    () => allFileOptions.find((f) => f.id === rightFileId) ?? allFileOptions[0],
+    [allFileOptions, rightFileId]
+  );
 
   const diffRows = useMemo(
-    () => computeLineDiff(leftFile.lines, rightFile.lines),
+    () =>
+      leftFile && rightFile
+        ? computeLineDiff(leftFile.lines, rightFile.lines)
+        : [],
     [leftFile, rightFile]
   );
 
   const addedCount = diffRows.filter((r) => r.type === 'added').length;
   const removedCount = diffRows.filter((r) => r.type === 'removed').length;
 
-  const leftSet = new Set(leftFile.lines);
-  const rightSet = new Set(rightFile.lines);
-
-  const addVersionToHistory = (
-    fileKey: string,
-    version: string,
-    summary: string,
-    lines: string[]
-  ) => {
-    const cleanVer = version.trim();
-    setHistories((prev) =>
-      prev.map((doc) =>
-        doc.fileKey === fileKey
-          ? {
-              ...doc,
-              versions: [
-                {
-                  version: cleanVer,
-                  author: 'Sneha Kulkarni',
-                  authorInitials: 'SK',
-                  authorColor: '#3f6b2a',
-                  date: 'Just now',
-                  summary: summary.trim(),
-                  lines,
-                },
-                ...doc.versions,
-              ],
-            }
-          : doc
-      )
-    );
-    setRightFileId(`${fileKey}::${cleanVer}`);
+  const handleSwapFiles = () => {
+    if (!leftFile || !rightFile) return;
+    setLeftFileId(rightFile.id);
+    setRightFileId(leftFile.id);
   };
 
-  const handleUploadSubmit = (values: UploadVersionFormValues) => {
-    const lines = values.content
-      .split('\n')
-      .map((l) => l.trimEnd())
-      .filter((l) => l.length > 0);
-    addVersionToHistory(values.fileKey, values.version, values.summary, lines);
-    uploadForm.resetFields();
-    setUploadOpen(false);
-    notify.success(`Uploaded ${values.version} and selected it as File B.`);
-  };
-
-  const openEditDrawer = (row: FlatFileOption) => {
-    setEditingFile(row);
-    editForm.setFieldsValue({
-      version: `${row.version}.1`,
-      summary: `Re-edited from ${row.version}`,
-      content: row.lines.join('\n'),
+  const handleOpenUpload = () => {
+    const defaultDocId = rightFile?.documentId || documents[0]?.id;
+    uploadForm.setFieldsValue({
+      documentId: defaultDocId,
+      versionLabel: undefined,
+      summary: undefined,
     });
+    setFileList([]);
+    setUploadOpen(true);
   };
 
-  const handleEditSubmit = (values: EditFileFormValues) => {
-    if (!editingFile) return;
-    const lines = values.content
-      .split('\n')
-      .map((l) => l.trimEnd())
-      .filter((l) => l.length > 0);
-    setLeftFileId(editingFile.id);
-    addVersionToHistory(
-      editingFile.fileKey,
-      values.version,
-      values.summary,
-      lines
-    );
-    editForm.resetFields();
-    setEditingFile(null);
-    notify.success(`Saved ${values.version} and compared against ${editingFile.version}.`);
+  const handleUploadVersion = async (values: {
+    documentId: string;
+    versionLabel?: string;
+    summary?: string;
+  }) => {
+    const rawFile = fileList[0]?.originFileObj;
+    if (!rawFile) {
+      notify.warning('Please select a file.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await documentVersionService.uploadNewVersion({
+        documentId: values.documentId,
+        file: rawFile,
+        versionLabel: values.versionLabel?.trim() || undefined,
+        summary: values.summary?.trim() || undefined,
+      });
+      if (res?.data?.id) {
+        setRightFileId(res.data.id);
+      }
+      notify.success('New version uploaded.');
+      setUploadOpen(false);
+      uploadForm.resetFields();
+      setFileList([]);
+      await loadVersions();
+      await onUploaded?.();
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to upload new version'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const fileColumns: ColumnsType<FlatFileOption> = [
+  const versionColumns: ColumnsType<FlatFileOption> = [
     {
       title: 'File',
-      key: 'file',
-      render: (_, row) => (
-        <button
-          type="button"
-          onClick={() => setAiFileTarget(row)}
+      key: 'fileName',
+      render: (_, r) => (
+        <span
           style={{
             display: 'inline-flex',
             alignItems: 'center',
-            gap: 6,
+            gap: 8,
             fontWeight: 500,
-            background: 'transparent',
-            border: 'none',
-            padding: 0,
-            cursor: 'pointer',
-            color: 'var(--text-heading)',
-            textAlign: 'left',
           }}
         >
           <FileText size={14} color="var(--color-primary)" />
-          {row.fileName}
-        </button>
+          {r.fileName}
+        </span>
       ),
     },
     {
@@ -254,117 +321,106 @@ export const VersionHistoryTab: React.FC = () => {
     { title: 'Updated', dataIndex: 'date', key: 'date' },
     { title: 'Summary', dataIndex: 'summary', key: 'summary' },
     {
-      title: 'Actions',
-      key: 'actions',
+      title: 'Compare',
+      key: 'compare',
       align: 'right',
-      render: (_, row) => (
-        <div style={{ display: 'inline-flex', gap: 6 }}>
+      render: (_, r) => (
+        <div style={{ display: 'inline-flex', gap: 4 }}>
           <CustomButton
             size="small"
-            variant={leftFileId === row.id ? 'primary' : 'default'}
-            onClick={() => setLeftFileId(row.id)}
+            variant={leftFile?.id === r.id ? 'primary' : 'default'}
+            onClick={() => setLeftFileId(r.id)}
           >
             File A
           </CustomButton>
           <CustomButton
             size="small"
-            variant={rightFileId === row.id ? 'primary' : 'default'}
-            onClick={() => setRightFileId(row.id)}
+            variant={rightFile?.id === r.id ? 'primary' : 'default'}
+            onClick={() => setRightFileId(r.id)}
           >
             File B
           </CustomButton>
-          <Tooltip title="Open Document + AI">
+          {r.documentUrl && (
+            <Tooltip title="Open file">
+              <CustomButton
+                size="small"
+                variant="ghost"
+                icon={<ExternalLink size={13} />}
+                onClick={() => window.open(r.documentUrl, '_blank')}
+              />
+            </Tooltip>
+          )}
+          <Tooltip title="Inspect with AI">
             <CustomButton
               size="small"
-              variant="ai-outline"
-              aria-label={`Open AI assistant for ${row.fileName}`}
+              variant="ghost"
               icon={<Sparkles size={13} />}
-              onClick={() => setAiFileTarget(row)}
-            />
-          </Tooltip>
-          <Tooltip title="Re-edit as new version">
-            <CustomButton
-              size="small"
-              variant="ghost"
-              aria-label={`Re-edit ${row.fileName} ${row.version}`}
-              icon={<Pencil size={14} />}
-              onClick={() => openEditDrawer(row)}
-            />
-          </Tooltip>
-          <Tooltip title="Download">
-            <CustomButton
-              size="small"
-              variant="ghost"
-              aria-label={`Download ${row.fileName} ${row.version}`}
-              icon={<Download size={14} />}
               onClick={() =>
-                notify.info(`Downloading ${row.fileName} (${row.version})`)
+                setSplitTarget({
+                  fileKey: r.id,
+                  fileName: r.fileName,
+                  dept: r.dept,
+                  version: r.version,
+                  lines: r.lines,
+                })
               }
             />
           </Tooltip>
-          {/* Split Document + AI Floating Drawer */}
-      <FileAiSplitDrawer
-        open={Boolean(aiFileTarget)}
-        file={aiFileTarget}
-        onClose={() => setAiFileTarget(null)}
-        onSaveNewVersion={(target, nextVersion, summary, lines) => {
-          setLeftFileId(`${target.fileKey}::${target.version}`);
-          addVersionToHistory(target.fileKey, nextVersion, summary, lines);
-        }}
-      />
-    </div>
+        </div>
       ),
     },
   ];
 
-  const selectOptions = allFileOptions.map((f) => ({
-    label: `${f.fileName} · ${f.version}`,
-    value: f.id,
-  }));
+  if (allFileOptions.length === 0) {
+    return (
+      <Card className={styles.card}>
+        <EmptyState
+          icon={<GitCompare size={20} strokeWidth={1.8} />}
+          title="No documents to compare yet"
+          description="Upload at least one project document to view versions and compare revisions."
+        />
+      </Card>
+    );
+  }
 
   return (
     <div className={styles.wrapper}>
-      {/* Direct File-to-File Comparison Controls */}
       <Card className={styles.card} styles={{ body: { padding: '16px 18px' } }}>
-        <div className={styles.controlsBar} style={{ marginBottom: 14 }}>
+        <div className={styles.controlsBar}>
           <div className={styles.selectorsGroup}>
             <Select
-              value={leftFile.id}
+              size="middle"
+              className={styles.fileSelect}
+              value={leftFile?.id}
               onChange={setLeftFileId}
-              className={styles.fileSelect}
-              options={selectOptions}
+              options={allFileOptions.map((o) => ({
+                label: `${o.fileName} · ${o.version}`,
+                value: o.id,
+              }))}
             />
-
-            <CustomButton
-              size="small"
-              variant="ghost"
-              aria-label="Swap files"
-              icon={<ArrowLeftRight size={14} />}
-              onClick={() => {
-                setLeftFileId(rightFile.id);
-                setRightFileId(leftFile.id);
-              }}
-            />
-
+            <Tooltip title="Swap versions">
+              <button
+                type="button"
+                className={styles.swapButton}
+                onClick={handleSwapFiles}
+                aria-label="Swap compared versions"
+              >
+                <ArrowLeftRight size={14} />
+              </button>
+            </Tooltip>
             <Select
-              value={rightFile.id}
-              onChange={setRightFileId}
+              size="middle"
               className={styles.fileSelect}
-              options={selectOptions}
+              value={rightFile?.id}
+              onChange={setRightFileId}
+              options={allFileOptions.map((o) => ({
+                label: `${o.fileName} · ${o.version}`,
+                value: o.id,
+              }))}
             />
-            {/* Split Document + AI Floating Drawer */}
-      <FileAiSplitDrawer
-        open={Boolean(aiFileTarget)}
-        file={aiFileTarget}
-        onClose={() => setAiFileTarget(null)}
-        onSaveNewVersion={(target, nextVersion, summary, lines) => {
-          setLeftFileId(`${target.fileKey}::${target.version}`);
-          addVersionToHistory(target.fileKey, nextVersion, summary, lines);
-        }}
-      />
-    </div>
+          </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <div className={styles.toolbarRight}>
             <Segmented<DiffViewMode>
               size="middle"
               value={viewMode}
@@ -376,53 +432,25 @@ export const VersionHistoryTab: React.FC = () => {
             />
             <CustomButton
               variant="primary"
+              size="middle"
+              disabled={documents.length === 0}
               icon={<UploadIcon size={14} />}
-              onClick={() => setUploadOpen(true)}
+              onClick={handleOpenUpload}
             >
               Upload new version
             </CustomButton>
-            {/* Split Document + AI Floating Drawer */}
-      <FileAiSplitDrawer
-        open={Boolean(aiFileTarget)}
-        file={aiFileTarget}
-        onClose={() => setAiFileTarget(null)}
-        onSaveNewVersion={(target, nextVersion, summary, lines) => {
-          setLeftFileId(`${target.fileKey}::${target.version}`);
-          addVersionToHistory(target.fileKey, nextVersion, summary, lines);
-        }}
-      />
-    </div>
-          {/* Split Document + AI Floating Drawer */}
-      <FileAiSplitDrawer
-        open={Boolean(aiFileTarget)}
-        file={aiFileTarget}
-        onClose={() => setAiFileTarget(null)}
-        onSaveNewVersion={(target, nextVersion, summary, lines) => {
-          setLeftFileId(`${target.fileKey}::${target.version}`);
-          addVersionToHistory(target.fileKey, nextVersion, summary, lines);
-        }}
-      />
-    </div>
+          </div>
+        </div>
 
-        {/* Comparison Summary Bar */}
         <div className={styles.compareMeta}>
-          <div className={styles.metaPair}>
-            <GitCompare size={15} color="var(--color-primary)" />
+          <span className={styles.metaPair}>
+            <GitCompare size={14} color="var(--color-primary)" />
             <span>
-              Comparing <strong>{leftFile.fileName}</strong> ({leftFile.version}) vs{' '}
-              <strong>{rightFile.fileName}</strong> ({rightFile.version})
+              Comparing <strong>{leftFile?.fileName}</strong> (
+              {leftFile?.version}) vs <strong>{rightFile?.fileName}</strong> (
+              {rightFile?.version})
             </span>
-            {/* Split Document + AI Floating Drawer */}
-      <FileAiSplitDrawer
-        open={Boolean(aiFileTarget)}
-        file={aiFileTarget}
-        onClose={() => setAiFileTarget(null)}
-        onSaveNewVersion={(target, nextVersion, summary, lines) => {
-          setLeftFileId(`${target.fileKey}::${target.version}`);
-          addVersionToHistory(target.fileKey, nextVersion, summary, lines);
-        }}
-      />
-    </div>
+          </span>
           <div className={styles.statPills}>
             <Tag color="success" style={{ borderRadius: 9999, margin: 0 }}>
               +{addedCount} added
@@ -430,447 +458,190 @@ export const VersionHistoryTab: React.FC = () => {
             <Tag color="error" style={{ borderRadius: 9999, margin: 0 }}>
               -{removedCount} removed
             </Tag>
-            {/* Split Document + AI Floating Drawer */}
-      <FileAiSplitDrawer
-        open={Boolean(aiFileTarget)}
-        file={aiFileTarget}
-        onClose={() => setAiFileTarget(null)}
-        onSaveNewVersion={(target, nextVersion, summary, lines) => {
-          setLeftFileId(`${target.fileKey}::${target.version}`);
-          addVersionToHistory(target.fileKey, nextVersion, summary, lines);
-        }}
-      />
-    </div>
-          {/* Split Document + AI Floating Drawer */}
-      <FileAiSplitDrawer
-        open={Boolean(aiFileTarget)}
-        file={aiFileTarget}
-        onClose={() => setAiFileTarget(null)}
-        onSaveNewVersion={(target, nextVersion, summary, lines) => {
-          setLeftFileId(`${target.fileKey}::${target.version}`);
-          addVersionToHistory(target.fileKey, nextVersion, summary, lines);
-        }}
-      />
-    </div>
+          </div>
+        </div>
 
-        {/* Diff View */}
         {viewMode === 'side-by-side' ? (
           <div className={styles.sideBySideGrid}>
             <div className={styles.diffPane}>
               <div className={styles.diffPaneHeader}>
-                <span>
-                  {leftFile.fileName} · {leftFile.version}
+                <span className={styles.paneTitle}>
+                  <span>{leftFile?.fileName}</span>
+                  <Tag style={{ borderRadius: 9999, margin: 0 }}>
+                    {leftFile?.version}
+                  </Tag>
                 </span>
-                <span style={{ color: 'var(--text-secondary)', fontWeight: 400 }}>
-                  {leftFile.author} · {leftFile.date}
+                <span className={styles.paneMeta}>
+                  {leftFile?.author} · {leftFile?.date}
                 </span>
-                {/* Split Document + AI Floating Drawer */}
-      <FileAiSplitDrawer
-        open={Boolean(aiFileTarget)}
-        file={aiFileTarget}
-        onClose={() => setAiFileTarget(null)}
-        onSaveNewVersion={(target, nextVersion, summary, lines) => {
-          setLeftFileId(`${target.fileKey}::${target.version}`);
-          addVersionToHistory(target.fileKey, nextVersion, summary, lines);
-        }}
-      />
-    </div>
+              </div>
               <div className={styles.diffBody}>
-                {leftFile.lines.map((line, i) => {
-                  const removed = !rightSet.has(line);
-                  return (
+                {diffRows
+                  .filter((r) => r.type !== 'added')
+                  .map((row, idx) => (
                     <div
-                      key={`left-${i}`}
-                      className={`${styles.diffLine} ${
-                        removed ? styles.diffLineRemoved : styles.diffLineNeutral
-                      }`}
+                      key={idx}
+                      className={`${styles.diffLine} ${row.type === 'removed'
+                        ? styles.diffLineRemoved
+                        : styles.diffLineNeutral
+                        }`}
                     >
                       <span className={styles.diffGutter}>
-                        {removed ? '−' : ' '}
+                        {row.type === 'removed' ? '-' : ' '}
                       </span>
-                      <span>{line}</span>
-                      {/* Split Document + AI Floating Drawer */}
-      <FileAiSplitDrawer
-        open={Boolean(aiFileTarget)}
-        file={aiFileTarget}
-        onClose={() => setAiFileTarget(null)}
-        onSaveNewVersion={(target, nextVersion, summary, lines) => {
-          setLeftFileId(`${target.fileKey}::${target.version}`);
-          addVersionToHistory(target.fileKey, nextVersion, summary, lines);
-        }}
-      />
-    </div>
-                  );
-                })}
-                {/* Split Document + AI Floating Drawer */}
-      <FileAiSplitDrawer
-        open={Boolean(aiFileTarget)}
-        file={aiFileTarget}
-        onClose={() => setAiFileTarget(null)}
-        onSaveNewVersion={(target, nextVersion, summary, lines) => {
-          setLeftFileId(`${target.fileKey}::${target.version}`);
-          addVersionToHistory(target.fileKey, nextVersion, summary, lines);
-        }}
-      />
-    </div>
-              {/* Split Document + AI Floating Drawer */}
-      <FileAiSplitDrawer
-        open={Boolean(aiFileTarget)}
-        file={aiFileTarget}
-        onClose={() => setAiFileTarget(null)}
-        onSaveNewVersion={(target, nextVersion, summary, lines) => {
-          setLeftFileId(`${target.fileKey}::${target.version}`);
-          addVersionToHistory(target.fileKey, nextVersion, summary, lines);
-        }}
-      />
-    </div>
+                      <span>{row.text}</span>
+                    </div>
+                  ))}
+              </div>
+            </div>
 
             <div className={styles.diffPane}>
               <div className={styles.diffPaneHeader}>
-                <span>
-                  {rightFile.fileName} · {rightFile.version}
+                <span className={styles.paneTitle}>
+                  <span>{rightFile?.fileName}</span>
+                  <Tag style={{ borderRadius: 9999, margin: 0 }}>
+                    {rightFile?.version}
+                  </Tag>
                 </span>
-                <span style={{ color: 'var(--text-secondary)', fontWeight: 400 }}>
-                  {rightFile.author} · {rightFile.date}
+                <span className={styles.paneMeta}>
+                  {rightFile?.author} · {rightFile?.date}
                 </span>
-                {/* Split Document + AI Floating Drawer */}
-      <FileAiSplitDrawer
-        open={Boolean(aiFileTarget)}
-        file={aiFileTarget}
-        onClose={() => setAiFileTarget(null)}
-        onSaveNewVersion={(target, nextVersion, summary, lines) => {
-          setLeftFileId(`${target.fileKey}::${target.version}`);
-          addVersionToHistory(target.fileKey, nextVersion, summary, lines);
-        }}
-      />
-    </div>
+              </div>
               <div className={styles.diffBody}>
-                {rightFile.lines.map((line, i) => {
-                  const added = !leftSet.has(line);
-                  return (
+                {diffRows
+                  .filter((r) => r.type !== 'removed')
+                  .map((row, idx) => (
                     <div
-                      key={`right-${i}`}
-                      className={`${styles.diffLine} ${
-                        added ? styles.diffLineAdded : styles.diffLineNeutral
-                      }`}
+                      key={idx}
+                      className={`${styles.diffLine} ${row.type === 'added'
+                        ? styles.diffLineAdded
+                        : styles.diffLineNeutral
+                        }`}
                     >
                       <span className={styles.diffGutter}>
-                        {added ? '+' : ' '}
+                        {row.type === 'added' ? '+' : ' '}
                       </span>
-                      <span>{line}</span>
-                      {/* Split Document + AI Floating Drawer */}
-      <FileAiSplitDrawer
-        open={Boolean(aiFileTarget)}
-        file={aiFileTarget}
-        onClose={() => setAiFileTarget(null)}
-        onSaveNewVersion={(target, nextVersion, summary, lines) => {
-          setLeftFileId(`${target.fileKey}::${target.version}`);
-          addVersionToHistory(target.fileKey, nextVersion, summary, lines);
-        }}
-      />
-    </div>
-                  );
-                })}
-                {/* Split Document + AI Floating Drawer */}
-      <FileAiSplitDrawer
-        open={Boolean(aiFileTarget)}
-        file={aiFileTarget}
-        onClose={() => setAiFileTarget(null)}
-        onSaveNewVersion={(target, nextVersion, summary, lines) => {
-          setLeftFileId(`${target.fileKey}::${target.version}`);
-          addVersionToHistory(target.fileKey, nextVersion, summary, lines);
-        }}
-      />
-    </div>
-              {/* Split Document + AI Floating Drawer */}
-      <FileAiSplitDrawer
-        open={Boolean(aiFileTarget)}
-        file={aiFileTarget}
-        onClose={() => setAiFileTarget(null)}
-        onSaveNewVersion={(target, nextVersion, summary, lines) => {
-          setLeftFileId(`${target.fileKey}::${target.version}`);
-          addVersionToHistory(target.fileKey, nextVersion, summary, lines);
-        }}
-      />
-    </div>
-            {/* Split Document + AI Floating Drawer */}
-      <FileAiSplitDrawer
-        open={Boolean(aiFileTarget)}
-        file={aiFileTarget}
-        onClose={() => setAiFileTarget(null)}
-        onSaveNewVersion={(target, nextVersion, summary, lines) => {
-          setLeftFileId(`${target.fileKey}::${target.version}`);
-          addVersionToHistory(target.fileKey, nextVersion, summary, lines);
-        }}
-      />
-    </div>
+                      <span>{row.text}</span>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          </div>
         ) : (
           <div className={styles.diffPane}>
-            <div className={styles.diffPaneHeader}>
-              <span>
-                {leftFile.fileName} ({leftFile.version}) vs {rightFile.fileName} (
-                {rightFile.version})
-              </span>
-              {/* Split Document + AI Floating Drawer */}
-      <FileAiSplitDrawer
-        open={Boolean(aiFileTarget)}
-        file={aiFileTarget}
-        onClose={() => setAiFileTarget(null)}
-        onSaveNewVersion={(target, nextVersion, summary, lines) => {
-          setLeftFileId(`${target.fileKey}::${target.version}`);
-          addVersionToHistory(target.fileKey, nextVersion, summary, lines);
-        }}
-      />
-    </div>
             <div className={styles.diffBody}>
-              {diffRows.map((row, i) => (
+              {diffRows.map((row, idx) => (
                 <div
-                  key={`uni-${i}`}
-                  className={`${styles.diffLine} ${
-                    row.type === 'added'
-                      ? styles.diffLineAdded
-                      : row.type === 'removed'
-                        ? styles.diffLineRemoved
-                        : styles.diffLineNeutral
-                  }`}
+                  key={idx}
+                  className={`${styles.diffLine} ${row.type === 'added'
+                    ? styles.diffLineAdded
+                    : row.type === 'removed'
+                      ? styles.diffLineRemoved
+                      : styles.diffLineNeutral
+                    }`}
                 >
                   <span className={styles.diffGutter}>
-                    {row.type === 'added' ? '+' : row.type === 'removed' ? '−' : ' '}
+                    {row.type === 'added'
+                      ? '+'
+                      : row.type === 'removed'
+                        ? '-'
+                        : ' '}
                   </span>
                   <span>{row.text}</span>
-                  {/* Split Document + AI Floating Drawer */}
-      <FileAiSplitDrawer
-        open={Boolean(aiFileTarget)}
-        file={aiFileTarget}
-        onClose={() => setAiFileTarget(null)}
-        onSaveNewVersion={(target, nextVersion, summary, lines) => {
-          setLeftFileId(`${target.fileKey}::${target.version}`);
-          addVersionToHistory(target.fileKey, nextVersion, summary, lines);
-        }}
-      />
-    </div>
+                </div>
               ))}
-              {/* Split Document + AI Floating Drawer */}
-      <FileAiSplitDrawer
-        open={Boolean(aiFileTarget)}
-        file={aiFileTarget}
-        onClose={() => setAiFileTarget(null)}
-        onSaveNewVersion={(target, nextVersion, summary, lines) => {
-          setLeftFileId(`${target.fileKey}::${target.version}`);
-          addVersionToHistory(target.fileKey, nextVersion, summary, lines);
-        }}
-      />
-    </div>
-            {/* Split Document + AI Floating Drawer */}
-      <FileAiSplitDrawer
-        open={Boolean(aiFileTarget)}
-        file={aiFileTarget}
-        onClose={() => setAiFileTarget(null)}
-        onSaveNewVersion={(target, nextVersion, summary, lines) => {
-          setLeftFileId(`${target.fileKey}::${target.version}`);
-          addVersionToHistory(target.fileKey, nextVersion, summary, lines);
-        }}
-      />
-    </div>
+            </div>
+          </div>
         )}
       </Card>
 
-      {/* All Project Files & Revisions Table */}
-      <Table<FlatFileOption>
-        rowKey="id"
-        columns={fileColumns}
-        dataSource={allFileOptions}
-        size="small"
-        pagination={false}
-        scroll={{ x: 'max-content' }}
-        className={styles.historyTable}
-      />
+      <Card className={styles.card} styles={{ body: { padding: 0 } }}>
+        <Table<FlatFileOption>
+          rowKey="id"
+          className={styles.historyTable}
+          columns={versionColumns}
+          dataSource={allFileOptions}
+          loading={loadingVersions}
+          size="small"
+          scroll={{ x: 'max-content' }}
+          pagination={false}
+        />
+      </Card>
 
-      {/* Upload New Version Drawer */}
       <FloatingDrawer
-        title="Upload new file version"
+        title="Upload new document version"
         open={uploadOpen}
-        onClose={() => {
-          uploadForm.resetFields();
-          setUploadOpen(false);
-        }}
-        size={480}
+        onClose={() => setUploadOpen(false)}
+        size={440}
         destroyOnHidden
         footer={
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <CustomButton
               variant="default"
-              onClick={() => {
-                uploadForm.resetFields();
-                setUploadOpen(false);
-              }}
+              onClick={() => setUploadOpen(false)}
             >
               Cancel
             </CustomButton>
-            <CustomButton variant="primary" onClick={() => uploadForm.submit()}>
-              Upload version
+            <CustomButton
+              variant="primary"
+              loading={submitting}
+              onClick={() => uploadForm.submit()}
+            >
+              Upload
             </CustomButton>
-            {/* Split Document + AI Floating Drawer */}
-      <FileAiSplitDrawer
-        open={Boolean(aiFileTarget)}
-        file={aiFileTarget}
-        onClose={() => setAiFileTarget(null)}
-        onSaveNewVersion={(target, nextVersion, summary, lines) => {
-          setLeftFileId(`${target.fileKey}::${target.version}`);
-          addVersionToHistory(target.fileKey, nextVersion, summary, lines);
-        }}
-      />
-    </div>
+          </div>
         }
       >
-        <Form<UploadVersionFormValues>
+        <Form
           form={uploadForm}
           layout="vertical"
-          onFinish={handleUploadSubmit}
-          initialValues={{
-            fileKey: histories[0].fileKey,
-            version: 'v3.1',
-            content: histories[0].versions[0].lines.join('\n'),
-          }}
+          onFinish={(v) => void handleUploadVersion(v)}
         >
-          <Form.Item label="Target file" name="fileKey" rules={[{ required: true }]}>
+          <Form.Item
+            label="Document"
+            name="documentId"
+            rules={[{ required: true, message: 'Select a document' }]}
+          >
             <Select
-              options={histories.map((d) => ({
-                label: `${d.fileName} (${d.dept})`,
-                value: d.fileKey,
+              placeholder="Select document to version"
+              options={documents.map((doc) => ({
+                label: `${doc.documentName} (${doc.version || 'Rev A'})`,
+                value: doc.id,
               }))}
             />
           </Form.Item>
-
           <Form.Item
-            label="New version label"
-            name="version"
-            rules={[{ required: true, message: 'Enter version label' }]}
+            label="Version label (optional)"
+            name="versionLabel"
+            extra="Leave blank to auto-increment (e.g. Rev B, Rev C)."
           >
-            <Input placeholder="e.g. v3.1" />
+            <Input placeholder="e.g. Rev B" />
           </Form.Item>
-
-          <Form.Item
-            label="Change summary"
-            name="summary"
-            rules={[{ required: true, message: 'Enter change summary' }]}
-          >
-            <Input placeholder="Describe what changed in this revision" />
-          </Form.Item>
-
-          <Form.Item label="Attach file (optional)">
-            <Upload.Dragger
-              multiple={false}
-              beforeUpload={(file) => {
-                uploadForm.setFieldValue('summary', `Uploaded ${file.name}`);
-                return false;
-              }}
-            >
-              <p style={{ margin: 0, fontSize: 'var(--font-size-md)', color: 'var(--text-heading)' }}>
-                Click or drag file here to attach
-              </p>
-              <p style={{ margin: '4px 0 0', fontSize: 'var(--font-size-xs)', color: 'var(--text-secondary)' }}>
-                Supports PDF, DOCX, XLSX, DWG, and PLC archives
-              </p>
-            </Upload.Dragger>
-          </Form.Item>
-
-          <Form.Item
-            label="File content / revision lines (for diff preview)"
-            name="content"
-            rules={[{ required: true, message: 'Enter revision lines' }]}
-          >
+          <Form.Item label="Version summary / notes" name="summary">
             <Input.TextArea
-              rows={6}
-              style={{ fontFamily: 'var(--font-family-code)', fontSize: 'var(--font-size-xs)' }}
+              rows={3}
+              placeholder="Summarize what changed in this version..."
             />
+          </Form.Item>
+          <Form.Item label="File" required>
+            <Upload
+              maxCount={1}
+              fileList={fileList}
+              beforeUpload={() => false}
+              onChange={({ fileList: next }) => setFileList(next)}
+            >
+              <CustomButton icon={<UploadIcon size={14} />}>
+                Select file
+              </CustomButton>
+            </Upload>
           </Form.Item>
         </Form>
       </FloatingDrawer>
 
-      {/* Re-edit File Drawer */}
-      <FloatingDrawer
-        title={
-          editingFile
-            ? `Re-edit ${editingFile.fileName} (${editingFile.version})`
-            : 'Re-edit file'
-        }
-        open={Boolean(editingFile)}
-        onClose={() => {
-          editForm.resetFields();
-          setEditingFile(null);
-        }}
-        size={500}
-        destroyOnHidden
-        footer={
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <CustomButton
-              variant="default"
-              onClick={() => {
-                editForm.resetFields();
-                setEditingFile(null);
-              }}
-            >
-              Cancel
-            </CustomButton>
-            <CustomButton variant="primary" onClick={() => editForm.submit()}>
-              Save as new version
-            </CustomButton>
-            {/* Split Document + AI Floating Drawer */}
       <FileAiSplitDrawer
-        open={Boolean(aiFileTarget)}
-        file={aiFileTarget}
-        onClose={() => setAiFileTarget(null)}
-        onSaveNewVersion={(target, nextVersion, summary, lines) => {
-          setLeftFileId(`${target.fileKey}::${target.version}`);
-          addVersionToHistory(target.fileKey, nextVersion, summary, lines);
-        }}
-      />
-    </div>
-        }
-      >
-        <Form<EditFileFormValues>
-          form={editForm}
-          layout="vertical"
-          onFinish={handleEditSubmit}
-        >
-          <Form.Item
-            label="New version label"
-            name="version"
-            rules={[{ required: true, message: 'Enter version label' }]}
-          >
-            <Input />
-          </Form.Item>
-
-          <Form.Item
-            label="Change summary"
-            name="summary"
-            rules={[{ required: true, message: 'Enter change summary' }]}
-          >
-            <Input />
-          </Form.Item>
-
-          <Form.Item
-            label="Edit content"
-            name="content"
-            rules={[{ required: true, message: 'Content cannot be empty' }]}
-          >
-            <Input.TextArea
-              rows={10}
-              style={{ fontFamily: 'var(--font-family-code)', fontSize: 'var(--font-size-xs)' }}
-            />
-          </Form.Item>
-        </Form>
-      </FloatingDrawer>
-      {/* Split Document + AI Floating Drawer */}
-      <FileAiSplitDrawer
-        open={Boolean(aiFileTarget)}
-        file={aiFileTarget}
-        onClose={() => setAiFileTarget(null)}
-        onSaveNewVersion={(target, nextVersion, summary, lines) => {
-          setLeftFileId(`${target.fileKey}::${target.version}`);
-          addVersionToHistory(target.fileKey, nextVersion, summary, lines);
-        }}
+        open={Boolean(splitTarget)}
+        file={splitTarget}
+        onClose={() => setSplitTarget(null)}
       />
     </div>
   );

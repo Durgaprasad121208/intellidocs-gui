@@ -158,6 +158,33 @@ export const RolesPage: React.FC = () => {
     return permissionsByRole[activeRole.id] ?? DEFAULT_MODULE_PERMISSIONS;
   }, [activeRole, permissionsByRole]);
 
+  const syncRolePermissions = useCallback((list: RoleItem[]) => {
+    setPermissionsByRole((prev) => {
+      const next = { ...prev };
+      list.forEach((role) => {
+        if (!next[role.id]) {
+          next[role.id] =
+            Array.isArray(role.permissions) && role.permissions.length > 0
+              ? role.permissions.map((p) => ({ ...p }))
+              : cloneDefaultPermissions();
+        }
+      });
+      return next;
+    });
+    setSavedPermissionsByRole((prev) => {
+      const next = { ...prev };
+      list.forEach((role) => {
+        if (!next[role.id]) {
+          next[role.id] =
+            Array.isArray(role.permissions) && role.permissions.length > 0
+              ? role.permissions.map((p) => ({ ...p }))
+              : cloneDefaultPermissions();
+        }
+      });
+      return next;
+    });
+  }, []);
+
   const fetchRoles = useCallback(async () => {
     setLoading(true);
     try {
@@ -173,13 +200,14 @@ export const RolesPage: React.FC = () => {
       const pageData = res?.data;
       const list = Array.isArray(pageData?.content) ? pageData.content : [];
       setRoles(list);
+      syncRolePermissions(list);
       setTotalElements(pageData?.totalElements ?? 0);
     } catch (err) {
       notify.error(err instanceof Error ? err.message : 'Failed to load roles');
     } finally {
       setLoading(false);
     }
-  }, [companyFilter, currentPage, pageSize, searchQuery]);
+  }, [companyFilter, currentPage, pageSize, searchQuery, syncRolePermissions]);
 
   useEffect(() => {
     let active = true;
@@ -217,6 +245,7 @@ export const RolesPage: React.FC = () => {
         const pageData = res?.data;
         const list = Array.isArray(pageData?.content) ? pageData.content : [];
         setRoles(list);
+        syncRolePermissions(list);
         setTotalElements(pageData?.totalElements ?? 0);
       })
       .catch((err) => {
@@ -230,7 +259,7 @@ export const RolesPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [companyFilter, currentPage, pageSize, searchQuery]);
+  }, [companyFilter, currentPage, pageSize, searchQuery, syncRolePermissions]);
 
   const handleTogglePermission = (
     moduleKey: string,
@@ -249,15 +278,26 @@ export const RolesPage: React.FC = () => {
     });
   };
 
-  const handleSavePermissions = () => {
+  const handleSavePermissions = async () => {
     if (!activeRole) return;
-    setSavedPermissionsByRole((prev) => ({
-      ...prev,
-      [activeRole.id]: (
-        permissionsByRole[activeRole.id] ?? cloneDefaultPermissions()
-      ).map((row) => ({ ...row })),
-    }));
-    notify.success(`Permissions saved for ${activeRole.name}.`);
+    const toSave = (
+      permissionsByRole[activeRole.id] ?? cloneDefaultPermissions()
+    ).map((row) => ({ ...row }));
+    setSubmitting(true);
+    try {
+      await roleService.updatePermissions(activeRole.id, toSave);
+      setSavedPermissionsByRole((prev) => ({
+        ...prev,
+        [activeRole.id]: toSave,
+      }));
+      notify.success(`Permissions saved for ${activeRole.name}.`);
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to save permissions'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleDiscardPermissions = () => {

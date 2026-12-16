@@ -37,7 +37,7 @@ export const LoginPage: React.FC = () => {
   const [form] = Form.useForm<LoginFormValues>();
   const [mode, setMode] = useState<'login' | 'forgot'>('login');
   const [forgotStep, setForgotStep] = useState<ForgotStep>('email');
-  const [resetEmail, setResetEmail] = useState('sneha.kulkarni@enggis.com');
+  const [resetEmail, setResetEmail] = useState('');
   const [otpValue, setOtpValue] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -324,10 +324,6 @@ export const LoginPage: React.FC = () => {
                 layout="vertical"
                 className={styles.loginForm}
                 onFinish={handleSubmit}
-                initialValues={{
-                  email: 'sneha.kulkarni@enggis.com',
-                  password: '••••••••••••',
-                }}
               >
                 <Form.Item
                   label="Work email"

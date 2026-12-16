@@ -106,7 +106,7 @@ const icon = (
   React.createElement(Component, { size: ICON_SIZE, strokeWidth: 1.8 });
 
 // ============================================================================
-// 1. SUPER ADMIN (Platform Owner - Integrated Backend Modules)
+// 1. SUPER ADMIN (Platform Owner - Full Platform Access)
 // ============================================================================
 export const superAdminMenuSections: MenuSection[] = [
   {
@@ -130,13 +130,33 @@ export const superAdminMenuSections: MenuSection[] = [
     ],
   },
   {
-    title: 'Organisation',
+    title: 'Platform',
     items: [
       {
         key: ROUTES.SUPER_ADMIN.COMPANIES,
         label: 'Companies',
         icon: icon(Factory),
       },
+      {
+        key: ROUTES.SUPER_ADMIN.PLANS,
+        label: 'Plans & Billing',
+        icon: icon(CreditCard),
+      },
+      {
+        key: ROUTES.SUPER_ADMIN.AUDIT,
+        label: 'Platform audit',
+        icon: icon(History),
+      },
+      {
+        key: ROUTES.SUPER_ADMIN.SETTINGS,
+        label: 'Platform settings',
+        icon: icon(SlidersHorizontal),
+      },
+    ],
+  },
+  {
+    title: 'Organisation',
+    items: [
       {
         key: ROUTES.ORG_ADMIN.DEPARTMENTS,
         label: 'Departments',
@@ -151,6 +171,31 @@ export const superAdminMenuSections: MenuSection[] = [
         key: ROUTES.ORG_ADMIN.USERS,
         label: 'Users',
         icon: icon(Users),
+      },
+      {
+        key: ROUTES.ORG_ADMIN.USER_DIRECTORY,
+        label: 'User directory',
+        icon: icon(Users),
+      },
+      {
+        key: ROUTES.ORG_ADMIN.WORKFLOWS,
+        label: 'Workflows',
+        icon: icon(Workflow),
+      },
+      {
+        key: ROUTES.ORG_ADMIN.TEMPLATES,
+        label: 'Templates',
+        icon: icon(LayoutTemplate),
+      },
+      {
+        key: ROUTES.ORG_ADMIN.REPORTS,
+        label: 'Org reports',
+        icon: icon(ChartColumn),
+      },
+      {
+        key: ROUTES.ORG_ADMIN.SETTINGS,
+        label: 'Org settings',
+        icon: icon(SlidersHorizontal),
       },
     ],
   },
@@ -168,6 +213,11 @@ export const superAdminMenuSections: MenuSection[] = [
         icon: icon(Inbox),
       },
       {
+        key: ROUTES.DOCUMENTS.AI_STUDIO,
+        label: 'AI Doc Studio',
+        icon: icon(Sparkles),
+      },
+      {
         key: ROUTES.DOCUMENTS.MY_FILES,
         label: 'My files',
         icon: icon(Files),
@@ -176,6 +226,31 @@ export const superAdminMenuSections: MenuSection[] = [
         key: ROUTES.DEPT_MANAGER.TEAM,
         label: 'My team',
         icon: icon(Users),
+      },
+      {
+        key: ROUTES.DEPT_MANAGER.REPORTS,
+        label: 'Dept reports',
+        icon: icon(ChartColumn),
+      },
+    ],
+  },
+  {
+    title: 'Reviews & Audit',
+    items: [
+      {
+        key: ROUTES.REVIEWS.QUEUE,
+        label: 'Review queue',
+        icon: icon(ClipboardCheck),
+      },
+      {
+        key: ROUTES.REVIEWS.APPROVED,
+        label: 'Approved',
+        icon: icon(BadgeCheck),
+      },
+      {
+        key: ROUTES.AUDIT,
+        label: 'Audit trail',
+        icon: icon(History),
       },
     ],
   },
@@ -211,6 +286,11 @@ export const orgAdminMenuSections: MenuSection[] = [
       {
         key: '/org-admin/users',
         label: 'Users',
+        icon: icon(Users),
+      },
+      {
+        key: ROUTES.ORG_ADMIN.USER_DIRECTORY,
+        label: 'User directory',
         icon: icon(Users),
       },
       {

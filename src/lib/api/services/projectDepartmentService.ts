@@ -19,9 +19,11 @@ export const projectDepartmentService = {
 
   async getByProject(
     projectId: string
-  ): Promise<ApiResponse<ProjectDepartmentResponse[]>> {
+  ): Promise<
+    ApiResponse<ProjectDepartmentResponse | ProjectDepartmentResponse[]>
+  > {
     const { data } = await apiClient.get<
-      ApiResponse<ProjectDepartmentResponse[]>
+      ApiResponse<ProjectDepartmentResponse | ProjectDepartmentResponse[]>
     >(API_ENDPOINTS.PROJECT_DEPARTMENTS.BY_PROJECT(projectId));
     return data;
   },

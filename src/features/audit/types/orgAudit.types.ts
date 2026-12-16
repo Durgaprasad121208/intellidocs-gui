@@ -5,5 +5,5 @@ export interface OrgAuditRow {
   department: string;
   action: string;
   target: string;
-  type: 'Document' | 'Handoff' | 'Access';
+  type: 'Document' | 'Handoff' | 'Access' | 'Security';
 }

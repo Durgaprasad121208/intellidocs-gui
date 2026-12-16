@@ -1,16 +1,55 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pagination, Segmented, Select, Table, Tag, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { Building2, Download, Eye, Filter } from 'lucide-react';
 import { CustomButton, FloatingDrawer } from '@/components/ui';
+import { auditLogService, type AuditLogResponse } from '@/lib/api';
 import { notify } from '@/lib/utils/notification';
-import { AUDIT_LOGS } from './data/auditData';
 import type { AuditCategory, AuditLogItem, AuditSeverity } from './types';
 import styles from './AuditPage.module.css';
 
 type SeverityFilter = 'All' | AuditSeverity;
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'SY';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
+function mapAuditItem(item: AuditLogResponse): AuditLogItem {
+  const actorName = item.actorName || item.actorEmail || 'System';
+  const rawCategory = item.category || 'Access';
+  const category = (
+    ['Tenant', 'Security', 'Billing', 'Storage', 'Access'].includes(rawCategory)
+      ? rawCategory
+      : 'Access'
+  ) as AuditCategory;
+  const rawSeverity = item.severity || 'Info';
+  const severity = (
+    ['Info', 'Warning', 'Critical'].includes(rawSeverity) ? rawSeverity : 'Info'
+  ) as AuditSeverity;
+
+  return {
+    key: item.id,
+    eventId: item.eventId || item.id.slice(-6).toUpperCase(),
+    timestamp: item.createdAt
+      ? new Date(item.createdAt).toLocaleString()
+      : '—',
+    actorName,
+    actorEmail: item.actorEmail || '—',
+    actorInitials: getInitials(actorName),
+    organisationName: item.organisationName || 'Platform',
+    category,
+    action: item.action,
+    resource: item.target || '—',
+    severity,
+    ipAddress: item.ipAddress || '—',
+    details: item.details || item.action,
+  };
+}
 
 export const AuditPage: React.FC = () => {
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>('All');
@@ -19,48 +58,91 @@ export const AuditPage: React.FC = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [viewingEvent, setViewingEvent] = useState<AuditLogItem | null>(null);
+  const [logs, setLogs] = useState<AuditLogItem[]>([]);
+  const [totalElements, setTotalElements] = useState(0);
+  const [loading, setLoading] = useState(false);
 
-  const severityCounts = useMemo(
-    () => ({
-      All: AUDIT_LOGS.length,
-      Info: AUDIT_LOGS.filter((e) => e.severity === 'Info').length,
-      Warning: AUDIT_LOGS.filter((e) => e.severity === 'Warning').length,
-      Critical: AUDIT_LOGS.filter((e) => e.severity === 'Critical').length,
-    }),
-    []
-  );
+  useEffect(() => {
+    let active = true;
+    auditLogService
+      .getAll({
+        page: currentPage - 1,
+        size: pageSize,
+        severity: severityFilter === 'All' ? undefined : severityFilter,
+        organisationName: orgFilter === 'All' ? undefined : orgFilter,
+        category: categoryFilter === 'All' ? undefined : categoryFilter,
+      })
+      .then((res) => {
+        if (!active) return;
+        const pageData = res?.data;
+        const list = Array.isArray(pageData?.content) ? pageData.content : [];
+        setLogs(list.map(mapAuditItem));
+        setTotalElements(pageData?.totalElements ?? list.length);
+      })
+      .catch((err) => {
+        if (!active) return;
+        notify.error(
+          err instanceof Error ? err.message : 'Failed to load audit logs'
+        );
+        setLogs([]);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [categoryFilter, currentPage, orgFilter, pageSize, severityFilter]);
 
   const organisationOptions = useMemo(
-    () => Array.from(new Set(AUDIT_LOGS.map((e) => e.organisationName))),
-    []
+    () => Array.from(new Set(logs.map((e) => e.organisationName))),
+    [logs]
   );
 
-  const filteredLogs = useMemo(() => {
-    return AUDIT_LOGS.filter((item) => {
-      if (severityFilter !== 'All' && item.severity !== severityFilter) {
-        return false;
-      }
-      if (orgFilter !== 'All' && item.organisationName !== orgFilter) {
-        return false;
-      }
-      if (categoryFilter !== 'All' && item.category !== categoryFilter) {
-        return false;
-      }
-      return true;
-    });
-  }, [severityFilter, orgFilter, categoryFilter]);
-
-  const paginatedLogs = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filteredLogs.slice(start, start + pageSize);
-  }, [filteredLogs, currentPage, pageSize]);
+  const handleExportCsv = () => {
+    const header = [
+      'Event ID',
+      'Timestamp',
+      'Actor',
+      'Organisation',
+      'Category',
+      'Action',
+      'Resource',
+      'Severity',
+    ];
+    const lines = [
+      header.join(','),
+      ...logs.map((r) =>
+        [
+          r.eventId,
+          r.timestamp,
+          r.actorName,
+          r.organisationName,
+          r.category,
+          r.action,
+          r.resource,
+          r.severity,
+        ]
+          .map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`)
+          .join(',')
+      ),
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `platform-audit-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    notify.success('Platform audit log exported.');
+  };
 
   const columns: ColumnsType<AuditLogItem> = [
     {
       title: 'Timestamp',
       dataIndex: 'timestamp',
       key: 'timestamp',
-      width: 155,
+      width: 175,
     },
     {
       title: 'Actor',
@@ -135,7 +217,6 @@ export const AuditPage: React.FC = () => {
 
   return (
     <div className={styles.page}>
-      {/* Page Header */}
       <div className={styles.pageHeader}>
         <div>
           <h1 className={styles.pageTitle}>Platform audit</h1>
@@ -147,24 +228,24 @@ export const AuditPage: React.FC = () => {
         <CustomButton
           variant="default"
           icon={<Download size={15} strokeWidth={1.8} />}
-          onClick={() => notify.success('Platform audit log exported.')}
+          onClick={handleExportCsv}
         >
           Export audit log
         </CustomButton>
       </div>
 
-      {/* Filters above the table */}
       <div className={styles.toolbar}>
         <div className={styles.segmentedScroll}>
           <Segmented<SeverityFilter>
             size="middle"
             value={severityFilter}
             onChange={(val) => {
+              setLoading(true);
               setSeverityFilter(val);
               setCurrentPage(1);
             }}
             options={severityOptions.map((sev) => ({
-              label: `${sev} · ${severityCounts[sev]}`,
+              label: sev,
               value: sev,
             }))}
           />
@@ -175,6 +256,7 @@ export const AuditPage: React.FC = () => {
             size="middle"
             value={orgFilter}
             onChange={(val) => {
+              setLoading(true);
               setOrgFilter(val);
               setCurrentPage(1);
             }}
@@ -189,6 +271,7 @@ export const AuditPage: React.FC = () => {
             size="middle"
             value={categoryFilter}
             onChange={(val) => {
+              setLoading(true);
               setCategoryFilter(val);
               setCurrentPage(1);
             }}
@@ -206,11 +289,11 @@ export const AuditPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Audit Table */}
       <div className={styles.tableCard}>
         <Table<AuditLogItem>
           columns={columns}
-          dataSource={paginatedLogs}
+          dataSource={logs}
+          loading={loading}
           size="small"
           scroll={{ x: 'max-content' }}
           className={styles.auditTable}
@@ -218,26 +301,25 @@ export const AuditPage: React.FC = () => {
         />
       </div>
 
-      {/* Pagination below the table */}
       <div className={styles.paginationWrap}>
         <Pagination
           size="middle"
           current={currentPage}
           pageSize={pageSize}
-          total={filteredLogs.length}
+          total={totalElements}
           showSizeChanger
           responsive
           showTotal={(total, range) =>
             `Showing ${range[0]}-${range[1]} of ${total} events`
           }
           onChange={(page, nextSize) => {
+            setLoading(true);
             setCurrentPage(page);
             setPageSize(nextSize);
           }}
         />
       </div>
 
-      {/* Floating Event Details Drawer */}
       <FloatingDrawer
         title={viewingEvent ? `Event ${viewingEvent.eventId}` : 'Event details'}
         open={Boolean(viewingEvent)}

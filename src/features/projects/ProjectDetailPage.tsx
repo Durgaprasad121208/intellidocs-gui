@@ -8,6 +8,7 @@ import {
   Input,
   Popconfirm,
   Row,
+  Segmented,
   Select,
   Spin,
   Table,
@@ -44,6 +45,7 @@ import {
   projectService,
   userService,
   type DepartmentResponse,
+  type DocumentReviewStatus,
   type EmployeeInfoResponse,
   type ProjectDepartmentResponse,
   type ProjectDocumentsResponse,
@@ -85,6 +87,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   const [handoverDrawerOpen, setHandoverDrawerOpen] = useState(false);
   const [selectedFileForAi, setSelectedFileForAi] =
     useState<SplitDrawerFileTarget | null>(null);
+  const [docDeptFilter, setDocDeptFilter] = useState<string>('All');
 
   const [fileList, setFileList] = useState<UploadFile[]>([]);
   const [deptForm] = Form.useForm<{
@@ -119,21 +122,35 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
       setAllUsers(Array.isArray(usersRes?.data) ? usersRes.data : []);
       setHandovers(Array.isArray(handoversRes?.data) ? handoversRes.data : []);
 
+      let loadedPd: ProjectDepartmentResponse | null = null;
       try {
         const pdRes = await projectDepartmentService.getByProject(projectCode);
-        const pd = Array.isArray(pdRes?.data) ? (pdRes.data[0] ?? null) : null;
-        setProjectDept(pd);
-        if (pd?.departmentInfoResponse?.id) {
-          const docsRes = await projectDocumentService.getByDepartment(
-            pd.departmentInfoResponse.id
-          );
-          setDocuments(Array.isArray(docsRes?.data) ? docsRes.data : []);
+        loadedPd = Array.isArray(pdRes?.data)
+          ? (pdRes.data[0] ?? null)
+          : (pdRes?.data ?? null);
+        setProjectDept(loadedPd);
+      } catch {
+        setProjectDept(null);
+      }
+
+      try {
+        const docsRes = await projectDocumentService.getByProject(projectCode);
+        setDocuments(Array.isArray(docsRes?.data) ? docsRes.data : []);
+      } catch {
+        if (loadedPd?.departmentInfoResponse?.id) {
+          try {
+            const deptDocsRes = await projectDocumentService.getByDepartment(
+              loadedPd.departmentInfoResponse.id
+            );
+            setDocuments(
+              Array.isArray(deptDocsRes?.data) ? deptDocsRes.data : []
+            );
+          } catch {
+            setDocuments([]);
+          }
         } else {
           setDocuments([]);
         }
-      } catch {
-        setProjectDept(null);
-        setDocuments([]);
       }
     } catch (err) {
       notify.error(
@@ -163,24 +180,37 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
           Array.isArray(handoversRes?.data) ? handoversRes.data : []
         );
 
+        let loadedPd: ProjectDepartmentResponse | null = null;
         try {
           const pdRes =
             await projectDepartmentService.getByProject(projectCode);
           if (!active) return;
-          const pd = Array.isArray(pdRes?.data)
+          loadedPd = Array.isArray(pdRes?.data)
             ? (pdRes.data[0] ?? null)
-            : null;
-          setProjectDept(pd);
-          if (pd?.departmentInfoResponse?.id) {
-            const docsRes = await projectDocumentService.getByDepartment(
-              pd.departmentInfoResponse.id
-            );
-            if (!active) return;
-            setDocuments(Array.isArray(docsRes?.data) ? docsRes.data : []);
-          }
+            : (pdRes?.data ?? null);
+          setProjectDept(loadedPd);
         } catch {
-          if (active) {
-            setProjectDept(null);
+          if (active) setProjectDept(null);
+        }
+
+        try {
+          const docsRes = await projectDocumentService.getByProject(projectCode);
+          if (!active) return;
+          setDocuments(Array.isArray(docsRes?.data) ? docsRes.data : []);
+        } catch {
+          if (loadedPd?.departmentInfoResponse?.id) {
+            try {
+              const deptDocsRes = await projectDocumentService.getByDepartment(
+                loadedPd.departmentInfoResponse.id
+              );
+              if (!active) return;
+              setDocuments(
+                Array.isArray(deptDocsRes?.data) ? deptDocsRes.data : []
+              );
+            } catch {
+              if (active) setDocuments([]);
+            }
+          } else if (active) {
             setDocuments([]);
           }
         }
@@ -274,12 +304,15 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
     }
     setSubmitting(true);
     try {
-      await projectDocumentService.upload({
+      const uploadRes = await projectDocumentService.upload({
         projectDepartmentId: projectDept.id,
         documentName: values.documentName.trim(),
         documentUrl: rawFile,
         description: values.description?.trim() || undefined,
       });
+      if (uploadRes?.data) {
+        setDocuments((prev) => [uploadRes.data, ...prev]);
+      }
       notify.success('Document uploaded.');
       setUploadDrawerOpen(false);
       uploadForm.resetFields();
@@ -344,6 +377,32 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
     }
   };
 
+  const handleSubmitDocumentReview = async (doc: ProjectDocumentsResponse) => {
+    try {
+      const res = await projectDocumentService.submitForReview(doc.id);
+      if (res?.data) {
+        setDocuments((prev) =>
+          prev.map((d) => (d.id === doc.id ? res.data : d))
+        );
+      }
+      notify.success(`${doc.documentName} submitted for review.`);
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to submit for review'
+      );
+    }
+  };
+
+  const docStatusMeta: Record<
+    DocumentReviewStatus,
+    { label: string; color: string }
+  > = {
+    DRAFT: { label: 'Draft', color: 'default' },
+    PENDING: { label: 'Pending', color: 'warning' },
+    APPROVED: { label: 'Approved', color: 'success' },
+    CHANGES_REQUESTED: { label: 'Changes requested', color: 'error' },
+  };
+
   const documentColumns: ColumnsType<ProjectDocumentsResponse> = [
     {
       title: 'Document',
@@ -369,22 +428,56 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
       render: (desc?: string) => desc || '—',
     },
     {
+      title: 'Department',
+      dataIndex: 'departmentName',
+      key: 'departmentName',
+      render: (dept?: string) =>
+        dept ? <Tag style={{ margin: 0 }}>{dept}</Tag> : '—',
+    },
+    {
+      title: 'Status',
+      key: 'reviewStatus',
+      render: (_, record) => {
+        const status = record.reviewStatus ?? 'DRAFT';
+        const meta = docStatusMeta[status] ?? docStatusMeta.DRAFT;
+        return (
+          <Tooltip title={record.reviewComments || undefined}>
+            <Tag color={meta.color} style={{ borderRadius: 9999, margin: 0 }}>
+              {meta.label}
+            </Tag>
+          </Tooltip>
+        );
+      },
+    },
+    {
       title: 'Actions',
       key: 'actions',
       align: 'right',
-      width: 140,
-      render: (_, record) => (
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-          {record.documentUrl && (
-            <Tooltip title="Open file">
+      width: 210,
+      render: (_, record) => {
+        const status = record.reviewStatus ?? 'DRAFT';
+        return (
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            {(status === 'DRAFT' || status === 'CHANGES_REQUESTED') && (
               <CustomButton
                 size="small"
-                variant="ghost"
-                icon={<ExternalLink size={14} />}
-                onClick={() => window.open(record.documentUrl, '_blank')}
-              />
-            </Tooltip>
-          )}
+                variant="primary"
+                icon={<Send size={12} />}
+                onClick={() => void handleSubmitDocumentReview(record)}
+              >
+                Submit
+              </CustomButton>
+            )}
+            {record.documentUrl && (
+              <Tooltip title="Open file">
+                <CustomButton
+                  size="small"
+                  variant="ghost"
+                  icon={<ExternalLink size={14} />}
+                  onClick={() => window.open(record.documentUrl, '_blank')}
+                />
+              </Tooltip>
+            )}
           <Tooltip title="Inspect with AI">
             <CustomButton
               size="small"
@@ -424,7 +517,8 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
             </Tooltip>
           </Popconfirm>
         </div>
-      ),
+        );
+      },
     },
   ];
 
@@ -470,6 +564,26 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
     () => projectDept?.employeeInfoResponse ?? [],
     [projectDept]
   );
+
+  const docDepartmentNames = useMemo(
+    () =>
+      Array.from(
+        new Set(documents.map((d) => d.departmentName || 'Unassigned'))
+      ),
+    [documents]
+  );
+
+  const groupedDocuments = useMemo(() => {
+    const groups = new Map<string, ProjectDocumentsResponse[]>();
+    for (const doc of documents) {
+      const dept = doc.departmentName || 'Unassigned';
+      if (docDeptFilter !== 'All' && dept !== docDeptFilter) continue;
+      const list = groups.get(dept) ?? [];
+      list.push(doc);
+      groups.set(dept, list);
+    }
+    return Array.from(groups.entries());
+  }, [documents, docDeptFilter]);
 
   return (
     <div className={styles.page}>
@@ -587,7 +701,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                               Assigned Department
                             </h3>
                             <CustomButton
-                              size="small"
+                              size="middle"
                               variant="default"
                               onClick={() => setDeptDrawerOpen(true)}
                             >
@@ -610,15 +724,6 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                               icon={<Building2 size={18} strokeWidth={1.8} />}
                               title="No department assigned yet"
                               description="Assign a department to organize files, assign team members, and manage handovers."
-                              action={
-                                <CustomButton
-                                  size="small"
-                                  variant="primary"
-                                  onClick={() => setDeptDrawerOpen(true)}
-                                >
-                                  Assign department
-                                </CustomButton>
-                              }
                             />
                           )}
                         </Card>
@@ -642,9 +747,9 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                               Assigned Employees ({assignedEmployees.length})
                             </h3>
                             <CustomButton
-                              size="small"
+                              size="middle"
                               variant="primary"
-                              icon={<UserPlus size={13} />}
+                              icon={<UserPlus size={14} />}
                               disabled={!projectDept}
                               onClick={() => setEmpDrawerOpen(true)}
                             >
@@ -661,18 +766,6 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                                 projectDept
                                   ? 'Add engineers or reviewers to collaborate on this project.'
                                   : 'Assign a department first, then add team members.'
-                              }
-                              action={
-                                projectDept ? (
-                                  <CustomButton
-                                    size="small"
-                                    variant="primary"
-                                    icon={<UserPlus size={13} />}
-                                    onClick={() => setEmpDrawerOpen(true)}
-                                  >
-                                    Add employees
-                                  </CustomButton>
-                                ) : undefined
                               }
                             />
                           ) : (
@@ -723,15 +816,85 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                   key: 'documents',
                   label: `Documents (${documents.length})`,
                   children: (
-                    <Card className={styles.card} styles={{ body: { padding: 0 } }}>
-                      <Table<ProjectDocumentsResponse>
-                        rowKey="id"
-                        columns={documentColumns}
-                        dataSource={documents}
-                        size="small"
-                        pagination={false}
-                      />
-                    </Card>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      {docDepartmentNames.length > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                          <Segmented
+                            size="middle"
+                            value={docDeptFilter}
+                            onChange={(val) => setDocDeptFilter(String(val))}
+                            options={[
+                              {
+                                label: `All departments (${documents.length})`,
+                                value: 'All',
+                              },
+                              ...docDepartmentNames.map((dept) => ({
+                                label: `${dept} (${
+                                  documents.filter(
+                                    (d) =>
+                                      (d.departmentName || 'Unassigned') === dept
+                                  ).length
+                                })`,
+                                value: dept,
+                              })),
+                            ]}
+                          />
+                        </div>
+                      )}
+
+                      {groupedDocuments.length === 0 ? (
+                        <Card className={styles.card}>
+                          <EmptyState
+                            icon={<FileText size={20} strokeWidth={1.8} />}
+                            title="No documents uploaded yet"
+                            description="Upload project files to organize them by department and submit for approval."
+                          />
+                        </Card>
+                      ) : (
+                        groupedDocuments.map(([deptName, deptDocs]) => (
+                          <Card
+                            key={deptName}
+                            className={styles.card}
+                            styles={{ body: { padding: 0 } }}
+                          >
+                            <div
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                padding: '12px 16px',
+                                borderBottom: '1px solid var(--border-color-light)',
+                              }}
+                            >
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 8,
+                                  fontWeight: 600,
+                                  color: 'var(--text-heading)',
+                                }}
+                              >
+                                <Building2 size={15} color="var(--color-primary)" />
+                                {deptName}
+                              </span>
+                              <Tag style={{ borderRadius: 9999, margin: 0 }}>
+                                {deptDocs.length}{' '}
+                                {deptDocs.length === 1 ? 'file' : 'files'}
+                              </Tag>
+                            </div>
+                            <Table<ProjectDocumentsResponse>
+                              rowKey="id"
+                              columns={documentColumns}
+                              dataSource={deptDocs}
+                              size="small"
+                              scroll={{ x: 'max-content' }}
+                              pagination={false}
+                            />
+                          </Card>
+                        ))
+                      )}
+                    </div>
                   ),
                 },
                 {
@@ -752,7 +915,14 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                 {
                   key: 'versions',
                   label: 'Version History',
-                  children: <VersionHistoryTab />,
+                  children: (
+                    <VersionHistoryTab
+                      projectId={project?.id}
+                      documents={documents}
+                      projectDepartmentId={projectDept?.id}
+                      onUploaded={loadProjectBundle}
+                    />
+                  ),
                 },
               ]}
             />

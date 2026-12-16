@@ -1,6 +1,18 @@
 import { API_ENDPOINTS } from '@/constants/endpoints';
 import apiClient from '../apiClient';
-import type { ApiResponse, UserRequest, UserResponse } from '../types';
+import type {
+  ApiResponse,
+  PageResponse,
+  UserDirectoryResponse,
+  UserRequest,
+  UserResponse,
+} from '../types';
+
+export interface UserDirectoryQueryParams {
+  page?: number;
+  size?: number;
+  search?: string;
+}
 
 export const userService = {
   async create(payload: UserRequest): Promise<ApiResponse<UserResponse>> {
@@ -15,6 +27,15 @@ export const userService = {
     const { data } = await apiClient.get<ApiResponse<UserResponse[]>>(
       API_ENDPOINTS.USERS.BASE
     );
+    return data;
+  },
+
+  async getDirectory(
+    params?: UserDirectoryQueryParams
+  ): Promise<ApiResponse<PageResponse<UserDirectoryResponse>>> {
+    const { data } = await apiClient.get<
+      ApiResponse<PageResponse<UserDirectoryResponse>>
+    >(API_ENDPOINTS.USERS.USER_DIRECTORY, { params });
     return data;
   },
 

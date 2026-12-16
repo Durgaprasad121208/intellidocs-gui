@@ -1,15 +1,63 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Progress, Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useRouter } from 'next/navigation';
+import { companyService } from '@/lib/api/services/companyService';
+import type { CompanyResponse } from '@/lib/api/types';
 import type { TenantHealthRow } from '../types';
-import { TENANT_HEALTH_ROWS } from '../data/dashboardData';
 import styles from '../SuperAdminDashboard.module.css';
+
+function getInitials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 'OR';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0]}${words[1][0]}`.toUpperCase();
+}
+
+function mapCompanyToHealthRow(company: CompanyResponse): TenantHealthRow {
+  return {
+    key: company.id,
+    initials: getInitials(company.name),
+    name: company.name,
+    domain: company.portalURL || company.webSite || company.email || '—',
+    plan: 'Enterprise',
+    users: 0,
+    storageUsedGb: 0,
+    storageTotalGb: 100,
+    lastActivity: company.updatedAt
+      ? new Date(company.updatedAt).toLocaleDateString()
+      : '—',
+    status: 'Active',
+  };
+}
 
 export const TenantHealthCard: React.FC = () => {
   const router = useRouter();
+  const [rows, setRows] = useState<TenantHealthRow[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    companyService
+      .getAll()
+      .then((res) => {
+        if (!active) return;
+        const list = Array.isArray(res?.data) ? res.data : [];
+        setRows(list.slice(0, 6).map(mapCompanyToHealthRow));
+      })
+      .catch(() => {
+        if (active) setRows([]);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const columns: ColumnsType<TenantHealthRow> = [
     {
@@ -100,7 +148,8 @@ export const TenantHealthCard: React.FC = () => {
 
       <Table<TenantHealthRow>
         columns={columns}
-        dataSource={TENANT_HEALTH_ROWS}
+        dataSource={rows}
+        loading={loading}
         pagination={false}
         size="small"
         scroll={{ x: 'max-content' }}

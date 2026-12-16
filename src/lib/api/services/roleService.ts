@@ -3,6 +3,7 @@ import apiClient from '../apiClient';
 import type {
   ApiResponse,
   PageResponse,
+  RoleModulePermission,
   RoleRequest,
   RoleResponse,
 } from '../types';
@@ -64,6 +65,17 @@ export const roleService = {
   async remove(id: string): Promise<ApiResponse<string>> {
     const { data } = await apiClient.delete<ApiResponse<string>>(
       API_ENDPOINTS.ROLES.BY_ID(id)
+    );
+    return data;
+  },
+
+  async updatePermissions(
+    id: string,
+    permissions: RoleModulePermission[]
+  ): Promise<ApiResponse<RoleResponse>> {
+    const { data } = await apiClient.put<ApiResponse<RoleResponse>>(
+      API_ENDPOINTS.ROLES.PERMISSIONS(id),
+      permissions
     );
     return data;
   },

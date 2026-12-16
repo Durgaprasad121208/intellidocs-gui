@@ -27,11 +27,13 @@ export const API_ENDPOINTS = {
     BASE: '/roles',
     BY_ID: (id: string) => `/roles/${id}`,
     BY_COMPANY: (companyId: string) => `/roles/company/${companyId}`,
+    PERMISSIONS: (id: string) => `/roles/${id}/permissions`,
   },
 
   USERS: {
     BASE: '/user',
     BY_ID: (id: string) => `/user/${id}`,
+    USER_DIRECTORY: '/user/user-directory',
   },
 
   PROJECTS: {
@@ -53,12 +55,38 @@ export const API_ENDPOINTS = {
     BY_ID: (documentId: string) => `/project-documents/${documentId}`,
     BY_DEPARTMENT: (departmentId: string) =>
       `/project-documents/department/${departmentId}`,
+    BY_PROJECT: (projectId: string) =>
+      `/project-documents/project/${projectId}`,
+    REVIEWS: '/project-documents/reviews',
+    SUBMIT: (documentId: string) => `/project-documents/${documentId}/submit`,
+    APPROVE: (documentId: string) => `/project-documents/${documentId}/approve`,
+    REJECT: (documentId: string) => `/project-documents/${documentId}/reject`,
   },
 
   PROJECT_HANDOVERS: {
     BASE: '/project-handovers',
     BY_ID: (id: string) => `/project-handovers/${id}`,
     BY_PROJECT: (projectId: string) => `/project-handovers/project/${projectId}`,
+  },
+
+  AI: {
+    GENERATE: '/ai/generate',
+  },
+
+  AI_CHATS: {
+    BASE: '/ai-chats',
+  },
+
+  DOCUMENT_VERSIONS: {
+    BASE: '/document-versions',
+    BY_DOCUMENT: (documentId: string) =>
+      `/document-versions/document/${documentId}`,
+    BY_PROJECT: (projectId: string) =>
+      `/document-versions/project/${projectId}`,
+  },
+
+  AUDIT_LOGS: {
+    BASE: '/audit-logs',
   },
 } as const;
 

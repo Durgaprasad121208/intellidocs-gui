@@ -18,6 +18,7 @@ export const ROUTES = {
     DASHBOARD: '/org-admin/dashboard',
     DEPARTMENTS: '/org-admin/departments',
     USERS: '/org-admin/users',
+    USER_DIRECTORY: '/org-admin/user-directory',
     ROLES: '/org-admin/roles',
     WORKFLOWS: '/org-admin/workflows',
     TEMPLATES: '/org-admin/templates',

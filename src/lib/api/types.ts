@@ -101,6 +101,7 @@ export interface DepartmentResponse {
   code: string;
   description?: string;
   companyResponse?: CompanyResponse;
+  generatedPassword?: string;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -118,11 +119,23 @@ export interface RoleRequest {
   companyId: string;
 }
 
+export interface RoleModulePermission {
+  key: string;
+  module: string;
+  iconName: 'projects' | 'documents' | 'ai' | 'handoffs' | 'users' | 'audit';
+  view: boolean;
+  create: boolean;
+  edit: boolean;
+  delete: boolean;
+  approve: boolean;
+}
+
 export interface RoleResponse {
   id: string;
   name: string;
   companyId: string;
   companyName?: string;
+  permissions?: RoleModulePermission[];
   createdAt?: string;
   updatedAt?: string;
 }
@@ -149,6 +162,7 @@ export interface UserResponse {
   roleResponse?: RoleResponse;
   departmentResponse?: DepartmentResponse;
   companyResponse?: CompanyResponse;
+  generatedPassword?: string;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -157,6 +171,19 @@ export interface EmployeeInfoResponse {
   id: string;
   firstName: string;
   lastName: string;
+}
+
+export interface UserDirectoryResponse {
+  id: string;
+  userName: string;
+  password?: string;
+  firstName?: string;
+  lastName?: string;
+  fullName?: string;
+  roleName?: string;
+  companyName?: string;
+  departmentName?: string;
+  createdAt?: string;
 }
 
 /* ==========================================================================
@@ -219,6 +246,12 @@ export interface ProjectDocumentsRequest {
   description?: string;
 }
 
+export type DocumentReviewStatus =
+  | 'DRAFT'
+  | 'PENDING'
+  | 'APPROVED'
+  | 'CHANGES_REQUESTED';
+
 export interface ProjectDocumentsResponse {
   id: string;
   documentName: string;
@@ -226,6 +259,18 @@ export interface ProjectDocumentsResponse {
   uploadedById?: string;
   uploadedByName?: string;
   description?: string;
+  projectId?: string;
+  projectName?: string;
+  departmentId?: string;
+  departmentName?: string;
+  version?: string;
+  reviewStatus?: DocumentReviewStatus;
+  reviewComments?: string;
+  reviewedById?: string;
+  reviewedByName?: string;
+  submittedAt?: string;
+  reviewedAt?: string;
+  createdAt?: string;
 }
 
 /* ==========================================================================
@@ -252,4 +297,73 @@ export interface ProjectHandoverResponse {
   handedOverByName?: string;
   remarks?: string;
   handedOverAt?: string;
+}
+
+/* ==========================================================================
+   AI Studio Chat History
+   ========================================================================== */
+export interface AiChatRequest {
+  projectKey: string;
+  template?: string;
+  role: 'user' | 'assistant';
+  message: string;
+  documentSnapshot?: string;
+}
+
+export interface AiChatResponse {
+  id: string;
+  projectKey: string;
+  template?: string;
+  role: 'user' | 'assistant';
+  message: string;
+  documentSnapshot?: string;
+  createdAt?: string;
+}
+
+/* ==========================================================================
+   Document Versions
+   ========================================================================== */
+export interface DocumentVersionUploadRequest {
+  documentId: string;
+  file: File;
+  versionLabel?: string;
+  summary?: string;
+}
+
+export interface DocumentVersionResponse {
+  id: string;
+  documentId: string;
+  projectId?: string;
+  projectName?: string;
+  departmentId?: string;
+  departmentName?: string;
+  documentName: string;
+  version: string;
+  documentUrl?: string;
+  summary?: string;
+  reviewStatus?: 'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'CHANGES_REQUESTED' | string;
+  uploadedById?: string;
+  uploadedByName?: string;
+  createdAt?: string;
+}
+
+/* ==========================================================================
+   Audit Logs
+   ========================================================================== */
+export interface AuditLogResponse {
+  id: string;
+  eventId?: string;
+  actorId?: string;
+  actorName?: string;
+  actorEmail?: string;
+  organisationId?: string;
+  organisationName?: string;
+  departmentName?: string;
+  category?: string;
+  action: string;
+  target?: string;
+  severity?: 'Info' | 'Warning' | 'Critical' | string;
+  ipAddress?: string;
+  details?: string;
+  createdAt?: string;
 }

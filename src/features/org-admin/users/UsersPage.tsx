@@ -242,8 +242,11 @@ export const UsersPage: React.FC = () => {
           await loadAll();
         }
         setCurrentPage(1);
+        const pwdNote = res?.data?.generatedPassword
+          ? ` Password: ${res.data.generatedPassword}`
+          : '';
         notify.success(
-          `${payload.firstName} ${payload.lastName} added successfully.`
+          `${payload.firstName} ${payload.lastName} added.${pwdNote}`
         );
       }
       setDrawerOpen(false);

@@ -9,3 +9,6 @@ export { projectService } from './services/projectService';
 export { projectDepartmentService } from './services/projectDepartmentService';
 export { projectDocumentService } from './services/projectDocumentService';
 export { projectHandoverService } from './services/projectHandoverService';
+export { aiChatService } from './services/aiChatService';
+export { documentVersionService } from './services/documentVersionService';
+export { auditLogService } from './services/auditLogService';
