@@ -40,6 +40,7 @@ export const ROUTES = {
 
   DOCUMENTS: {
     AI_STUDIO: '/ai-studio',
+    OCR: '/ocr',
     MY_FILES: '/my-files',
   },
 

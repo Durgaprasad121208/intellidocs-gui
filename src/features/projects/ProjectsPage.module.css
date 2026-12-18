@@ -56,20 +56,27 @@
 /* Kanban Board */
 .boardGrid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(240px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(4, minmax(255px, 1fr));
+  gap: 12px;
   overflow-x: auto;
-  padding-bottom: 4px;
+  padding-bottom: 6px;
 }
 
 .boardColumn {
   background-color: var(--bg-board);
+  border: 2px solid transparent;
   border-radius: var(--radius-sm);
   padding: 12px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   min-height: 460px;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.boardColumnDragOver {
+  border-color: var(--color-primary);
+  background-color: color-mix(in srgb, var(--color-primary) 6%, var(--bg-board));
 }
 
 .columnHeader {
@@ -106,77 +113,160 @@
   gap: 10px;
 }
 
+.draggableCardWrap {
+  transition: opacity var(--transition-fast), transform var(--transition-fast);
+}
+
+.projectCardDragging {
+  opacity: 0.45;
+  transform: scale(0.98);
+}
+
 .projectCard {
   background-color: var(--bg-card) !important;
   border: 1px solid var(--border-color) !important;
-  border-radius: var(--radius-sm) !important;
+  border-radius: 10px !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   cursor: pointer;
-  transition: border-color var(--transition-fast);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast), transform var(--transition-fast);
 }
 
 .projectCard:hover {
   border-color: var(--color-primary) !important;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+  transform: translateY(-1px);
 }
 
-.cardTop {
+.cardTopRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 6px;
+  margin-bottom: 10px;
+}
+
+.cardCodeGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dragHandle {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+  cursor: grab;
+  padding: 2px 0;
+}
+
+.dragHandle:active {
+  cursor: grabbing;
+}
+
+.cardActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.priorityTag {
+  margin: 0 !important;
+  border-radius: 9999px !important;
+  font-size: 11px !important;
+  line-height: 18px !important;
+  padding: 0 8px !important;
 }
 
 .projectCode {
-  font-size: var(--font-size-xs);
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background-color: var(--bg-soft);
+  border: 1px solid var(--border-color-light);
+  font-size: 11px;
   color: var(--text-secondary);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 .projectTitle {
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-base);
   font-weight: var(--font-weight-semibold);
   color: var(--text-heading);
-  line-height: var(--line-height-tight);
+  line-height: 1.35;
+  margin-bottom: 4px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .projectClient {
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
-  margin-top: 2px;
   margin-bottom: 10px;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
-.journeyRow {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-  margin-bottom: 10px;
-}
-
-.stepChip {
-  padding: 1px 7px;
-  border-radius: var(--radius-xs);
-  background-color: var(--bg-tag);
-  color: var(--text-secondary);
+.projectClientMuted {
   font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
+  color: var(--text-muted);
+  margin-bottom: 10px;
+  font-style: italic;
 }
 
-.stepChipActive {
-  color: var(--color-white);
-}
-
-.progressRow {
+.badgeRow {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.metaChip {
+  margin: 0 !important;
+  border-radius: 6px !important;
+  font-size: 11px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+}
+
+.progressSection {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.progressLabelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-secondary);
 }
 
 .progressPct {
-  font-size: var(--font-size-xs);
+  font-size: 11px;
+  color: var(--text-heading);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+
+.dateRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
   color: var(--text-secondary);
+  margin-bottom: 10px;
   white-space: nowrap;
 }
 
@@ -187,6 +277,14 @@
   gap: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--border-color-light);
+  min-height: 28px;
+}
+
+.openCue {
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-primary);
+  white-space: nowrap;
 }
 
 .metaRight {

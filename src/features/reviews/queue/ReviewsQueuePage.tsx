@@ -25,6 +25,7 @@ import {
   type DocumentReviewStatus,
   type ProjectDocumentsResponse,
 } from '@/lib/api';
+import { usePermissions } from '@/lib/hooks/usePermissions';
 import { notify } from '@/lib/utils/notification';
 
 type FilterTab = 'All' | 'PENDING' | 'APPROVED' | 'CHANGES_REQUESTED';
@@ -40,6 +41,7 @@ const STATUS_META: Record<
 };
 
 export default function ReviewsQueuePage() {
+  const { isAdmin, isDepartmentHead } = usePermissions();
   const [reviews, setReviews] = useState<ProjectDocumentsResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<FilterTab>('All');
@@ -171,6 +173,12 @@ export default function ReviewsQueuePage() {
         ),
     },
     {
+      title: 'Department',
+      dataIndex: 'departmentName',
+      key: 'departmentName',
+      render: (val?: string) => (val ? <Tag style={{ margin: 0 }}>{val}</Tag> : '—'),
+    },
+    {
       title: 'Submitted by',
       dataIndex: 'uploadedByName',
       key: 'uploadedByName',
@@ -214,7 +222,7 @@ export default function ReviewsQueuePage() {
                 />
               </Tooltip>
             )}
-            {status === 'PENDING' && (
+            {status === 'PENDING' && (isAdmin || isDepartmentHead(r.departmentId)) && (
               <>
                 <CustomButton
                   size="small"

@@ -89,8 +89,19 @@ export const Header: React.FC<HeaderProps> = ({
     userRoleLabel ?? formatRoleLabel(authUser.role ?? activeRole);
   const displayInitials = userInitials ?? getInitials(displayName);
 
-  const sections = getMenuSectionsForRole(activeRole);
+  const sections = getMenuSectionsForRole(
+    activeRole,
+    authUser.headDepartmentIds
+  );
   const { item, section } = findMenuItemByPath(pathname, sections);
+  const EXTRA_ROUTE_TITLES: Record<string, string> = {
+    '/help': 'Help & documentation',
+    '/profile': 'My Profile',
+    '/ocr': 'OCR Archive',
+    '/transmittals': 'Client transmittals',
+  };
+  const headerTitle =
+    item?.label ?? (pathname ? EXTRA_ROUTE_TITLES[pathname] : undefined) ?? 'Dashboard';
 
   const handleLogout = () => {
     if (onLogout) {
@@ -101,6 +112,24 @@ export const Header: React.FC<HeaderProps> = ({
     dispatch(clearCredentials());
     router.push(ROUTES.LOGIN);
   };
+
+  const headerNotifications: MenuProps['items'] = [
+    {
+      key: 'notif-ocr',
+      label: 'OCR & Legacy Archive is ready for scanned documents',
+      onClick: () => router.push(ROUTES.DOCUMENTS.OCR),
+    },
+    {
+      key: 'notif-reviews',
+      label: 'Check pending document approvals in Review Queue',
+      onClick: () => router.push(ROUTES.REVIEWS.QUEUE),
+    },
+    {
+      key: 'notif-help',
+      label: 'Open Architecture Concepts & Demo Guide',
+      onClick: () => router.push('/help'),
+    },
+  ];
 
   const profileMenuItems: MenuProps['items'] = [
     {
@@ -164,7 +193,7 @@ export const Header: React.FC<HeaderProps> = ({
               <ChevronRight size={14} className={styles.separator} />
             </>
           )}
-          <h1 className={styles.pageTitle}>{item?.label ?? 'Dashboard'}</h1>
+          <h1 className={styles.pageTitle}>{headerTitle}</h1>
         </div>
       </div>
 
@@ -174,7 +203,18 @@ export const Header: React.FC<HeaderProps> = ({
           placeholder="Search projects, files, tags, PLC platforms..."
           prefix={<Search size={15} strokeWidth={1.8} color="var(--text-secondary)" />}
           suffix={<span className={styles.shortcutBadge}>Ctrl K</span>}
-          onPressEnter={(e) => onSearch?.(e.currentTarget.value)}
+          onPressEnter={(e) => {
+            const val = e.currentTarget.value.trim();
+            if (onSearch) {
+              onSearch(val);
+              return;
+            }
+            if (/ocr|scan|archive/i.test(val)) {
+              router.push(ROUTES.DOCUMENTS.OCR);
+            } else {
+              router.push(ROUTES.PROJECTS.LIST);
+            }
+          }}
           className={styles.searchInput}
         />
 
@@ -195,21 +235,27 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
         </Tooltip>
 
-        <Tooltip title="Notifications">
-          <button
-            type="button"
-            aria-label="Notifications"
-            className={styles.iconBtn}
-          >
-            <Badge
-              dot={notificationCount > 0}
-              color="var(--color-ai)"
-              offset={[-2, 2]}
+        <Dropdown
+          menu={{ items: headerNotifications }}
+          trigger={['click']}
+          placement="bottomRight"
+        >
+          <Tooltip title="Notifications">
+            <button
+              type="button"
+              aria-label="Notifications"
+              className={styles.iconBtn}
             >
-              <Bell size={18} strokeWidth={1.8} color="var(--text-secondary)" />
-            </Badge>
-          </button>
-        </Tooltip>
+              <Badge
+                dot={notificationCount > 0}
+                color="var(--color-ai)"
+                offset={[-2, 2]}
+              >
+                <Bell size={18} strokeWidth={1.8} color="var(--text-secondary)" />
+              </Badge>
+            </button>
+          </Tooltip>
+        </Dropdown>
 
         <Dropdown
           menu={{ items: profileMenuItems }}

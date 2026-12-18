@@ -16,11 +16,14 @@ import {
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
+  Building2,
   Calendar,
   Eye,
   Factory,
   Filter,
   FolderKanban,
+  GripVertical,
+  Layers,
   Pencil,
   Plus,
   Search,
@@ -30,6 +33,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { CustomButton, EmptyState } from '@/components/ui';
 import { companyService, projectService, type CompanyResponse } from '@/lib/api';
+import { usePermissions } from '@/lib/hooks/usePermissions';
 import { ROUTES } from '@/constants/routes';
 import { notify } from '@/lib/utils/notification';
 import type {
@@ -58,6 +62,11 @@ const PRIORITY_COLOR: Record<ProjectPriority, string> = {
 
 export const ProjectsPage: React.FC = () => {
   const router = useRouter();
+  const { can } = usePermissions();
+  const canCreateProject = can('projects', 'create');
+  const canEditProject = can('projects', 'edit');
+  const canDeleteProject = can('projects', 'delete');
+
   const [companies, setCompanies] = useState<CompanyResponse[]>([]);
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,6 +84,8 @@ export const ProjectsPage: React.FC = () => {
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<ProjectItem | null>(null);
+  const [draggedProjectId, setDraggedProjectId] = useState<string | null>(null);
+  const [dragOverStage, setDragOverStage] = useState<ProjectStage | null>(null);
 
   const fetchProjects = useCallback(async () => {
     setLoading(true);
@@ -191,6 +202,44 @@ export const ProjectsPage: React.FC = () => {
     }
   };
 
+  const handleStageDrop = async (targetStage: ProjectStage) => {
+    setDragOverStage(null);
+    if (!draggedProjectId || !canEditProject) {
+      setDraggedProjectId(null);
+      return;
+    }
+    const dragged = projects.find((p) => p.id === draggedProjectId);
+    setDraggedProjectId(null);
+    if (!dragged) return;
+    const currentStage = (dragged.stage || 'Onboarding') as ProjectStage;
+    if (currentStage === targetStage) return;
+
+    setProjects((prev) =>
+      prev.map((p) => (p.id === dragged.id ? { ...p, stage: targetStage } : p))
+    );
+    try {
+      await projectService.update(dragged.id, {
+        code: dragged.code,
+        name: dragged.name,
+        client: dragged.client,
+        description: dragged.description,
+        stage: targetStage,
+        priority: dragged.priority,
+        progress: dragged.progress,
+        startDate: dragged.startDate,
+        endDate: dragged.endDate,
+      });
+      notify.success(`Moved "${dragged.name}" to ${targetStage}.`);
+    } catch (err) {
+      setProjects((prev) =>
+        prev.map((p) => (p.id === dragged.id ? { ...p, stage: currentStage } : p))
+      );
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to update project status'
+      );
+    }
+  };
+
   const companyNameById = useMemo(() => {
     const map = new Map<string, string>();
     companies.forEach((c) => map.set(c.id, c.name));
@@ -283,26 +332,30 @@ export const ProjectsPage: React.FC = () => {
               onClick={() => router.push(ROUTES.PROJECTS.DETAIL(record.id))}
             />
           </Tooltip>
-          <Tooltip title="Edit project">
-            <CustomButton
-              size="small"
-              variant="ghost"
-              icon={<Pencil size={14} />}
-              onClick={() => {
-                setEditingProject(record);
-                setDrawerOpen(true);
-              }}
-            />
-          </Tooltip>
-          <Popconfirm
-            title="Delete project?"
-            okText="Delete"
-            cancelText="Cancel"
-            okButtonProps={{ danger: true }}
-            onConfirm={() => void handleDeleteProject(record)}
-          >
-            <CustomButton size="small" variant="ghost" icon={<Trash2 size={14} />} />
-          </Popconfirm>
+          {canEditProject && (
+            <Tooltip title="Edit project">
+              <CustomButton
+                size="small"
+                variant="ghost"
+                icon={<Pencil size={14} />}
+                onClick={() => {
+                  setEditingProject(record);
+                  setDrawerOpen(true);
+                }}
+              />
+            </Tooltip>
+          )}
+          {canDeleteProject && (
+            <Popconfirm
+              title="Delete project?"
+              okText="Delete"
+              cancelText="Cancel"
+              okButtonProps={{ danger: true }}
+              onConfirm={() => void handleDeleteProject(record)}
+            >
+              <CustomButton size="small" variant="ghost" icon={<Trash2 size={14} />} />
+            </Popconfirm>
+          )}
         </div>
       ),
     },
@@ -319,25 +372,27 @@ export const ProjectsPage: React.FC = () => {
           </p>
         </div>
 
-        <div className={styles.headerActions}>
-          <CustomButton
-            variant="default"
-            icon={<Upload size={15} strokeWidth={1.8} />}
-            onClick={() => notify.info('Bulk project import coming soon.')}
-          >
-            Import
-          </CustomButton>
-          <CustomButton
-            variant="primary"
-            icon={<Plus size={15} strokeWidth={1.8} />}
-            onClick={() => {
-              setEditingProject(null);
-              setDrawerOpen(true);
-            }}
-          >
-            Onboard project
-          </CustomButton>
-        </div>
+        {canCreateProject && (
+          <div className={styles.headerActions}>
+            <CustomButton
+              variant="default"
+              icon={<Upload size={15} strokeWidth={1.8} />}
+              onClick={() => notify.info('Bulk project import coming soon.')}
+            >
+              Import
+            </CustomButton>
+            <CustomButton
+              variant="primary"
+              icon={<Plus size={15} strokeWidth={1.8} />}
+              onClick={() => {
+                setEditingProject(null);
+                setDrawerOpen(true);
+              }}
+            >
+              Onboard project
+            </CustomButton>
+          </div>
+        )}
       </div>
 
       {/* Filter & View Toolbar */}
@@ -412,19 +467,25 @@ export const ProjectsPage: React.FC = () => {
             <EmptyState
               icon={<FolderKanban size={20} strokeWidth={1.8} />}
               title="No projects found"
-              description="Onboard a project or adjust your company, priority, or search filters."
+              description={
+                canCreateProject
+                  ? 'Onboard a project or adjust your company, priority, or search filters.'
+                  : 'No projects are currently assigned to you.'
+              }
               action={
-                <CustomButton
-                  size="small"
-                  variant="primary"
-                  icon={<Plus size={14} />}
-                  onClick={() => {
-                    setEditingProject(null);
-                    setDrawerOpen(true);
-                  }}
-                >
-                  Onboard project
-                </CustomButton>
+                canCreateProject ? (
+                  <CustomButton
+                    size="small"
+                    variant="primary"
+                    icon={<Plus size={14} />}
+                    onClick={() => {
+                      setEditingProject(null);
+                      setDrawerOpen(true);
+                    }}
+                  >
+                    Onboard project
+                  </CustomButton>
+                ) : undefined
               }
             />
           </Card>
@@ -434,8 +495,35 @@ export const ProjectsPage: React.FC = () => {
               const stageItems = projects.filter(
                 (p) => (p.stage || 'Onboarding') === stage
               );
+              const isDropTarget = dragOverStage === stage && canEditProject;
               return (
-                <div key={stage} className={styles.boardColumn}>
+                <div
+                  key={stage}
+                  className={`${styles.boardColumn} ${
+                    isDropTarget ? styles.boardColumnDragOver : ''
+                  }`}
+                  onDragOver={(e) => {
+                    if (!canEditProject) return;
+                    e.preventDefault();
+                    if (dragOverStage !== stage) {
+                      setDragOverStage(stage);
+                    }
+                  }}
+                  onDragLeave={(e) => {
+                    if (
+                      e.currentTarget.contains(e.relatedTarget as Node | null)
+                    ) {
+                      return;
+                    }
+                    if (dragOverStage === stage) {
+                      setDragOverStage(null);
+                    }
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    void handleStageDrop(stage);
+                  }}
+                >
                   <div className={styles.columnHeader}>
                     <span className={styles.columnTitle}>{stage}</span>
                     <span className={styles.columnCount}>
@@ -447,7 +535,9 @@ export const ProjectsPage: React.FC = () => {
                     <div className={styles.emptyColumn}>
                       {stage === 'Closed'
                         ? 'Closed projects move here with every file and revision kept for audit.'
-                        : `No projects in ${stage.toLowerCase()}.`}
+                        : canEditProject
+                          ? `Drag a project here or onboard to ${stage.toLowerCase()}.`
+                          : `No projects in ${stage.toLowerCase()}.`}
                     </div>
                   ) : (
                     stageItems.map((project) => {
@@ -458,101 +548,161 @@ export const ProjectsPage: React.FC = () => {
                         (project.companyId
                           ? companyNameById.get(project.companyId)
                           : '');
+                      const subtitleText =
+                        project.client?.trim() ||
+                        project.description?.trim() ||
+                        '';
+                      const isDragging = draggedProjectId === project.id;
 
                       return (
-                        <Card
+                        <div
                           key={project.id}
-                          className={styles.projectCard}
-                          styles={{ body: { padding: '14px' } }}
-                          onClick={() =>
-                            router.push(ROUTES.PROJECTS.DETAIL(project.id))
-                          }
+                          draggable={canEditProject}
+                          onDragStart={(e) => {
+                            if (!canEditProject) return;
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', project.id);
+                            setDraggedProjectId(project.id);
+                          }}
+                          onDragEnd={() => {
+                            setDraggedProjectId(null);
+                            setDragOverStage(null);
+                          }}
+                          className={`${styles.draggableCardWrap} ${
+                            isDragging ? styles.projectCardDragging : ''
+                          }`}
                         >
-                          <div className={styles.cardTopRow}>
-                            <span className={styles.projectCode}>
-                              {project.code || 'PRJ'}
-                            </span>
-                            <div
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 4,
-                              }}
-                              onClick={(e) => e.stopPropagation()}
-                            >
+                          <Card
+                            className={styles.projectCard}
+                            styles={{ body: { padding: '14px 16px' } }}
+                            onClick={() =>
+                              router.push(ROUTES.PROJECTS.DETAIL(project.id))
+                            }
+                          >
+                            <div className={styles.cardTopRow}>
+                              <div className={styles.cardCodeGroup}>
+                                {canEditProject && (
+                                  <Tooltip title="Drag to change status">
+                                    <span
+                                      className={styles.dragHandle}
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <GripVertical size={14} />
+                                    </span>
+                                  </Tooltip>
+                                )}
+                                <span className={styles.projectCode}>
+                                  {project.code || 'PRJ'}
+                                </span>
+                              </div>
+
                               <Tag
                                 color={PRIORITY_COLOR[priority] ?? 'default'}
                                 className={styles.priorityTag}
                               >
                                 {priority}
                               </Tag>
-                              <Tooltip title="Edit">
-                                <CustomButton
-                                  size="small"
-                                  variant="ghost"
-                                  icon={<Pencil size={12} />}
-                                  onClick={() => {
-                                    setEditingProject(project);
-                                    setDrawerOpen(true);
-                                  }}
-                                />
-                              </Tooltip>
-                              <Popconfirm
-                                title="Delete project?"
-                                okText="Delete"
-                                cancelText="Cancel"
-                                okButtonProps={{ danger: true }}
-                                onConfirm={() =>
-                                  void handleDeleteProject(project)
-                                }
-                              >
-                                <CustomButton
-                                  size="small"
-                                  variant="ghost"
-                                  icon={<Trash2 size={12} />}
-                                />
-                              </Popconfirm>
                             </div>
-                          </div>
 
-                          <div className={styles.projectTitle}>
-                            {project.name}
-                          </div>
-                          <div className={styles.projectClient}>
-                            {project.client || project.description || '—'}
-                          </div>
-
-                          {companyLabel && (
-                            <div className={styles.journeyRow}>
-                              <Tag style={{ margin: 0, borderRadius: 6 }}>
-                                {companyLabel}
-                              </Tag>
+                            <div className={styles.projectTitle}>
+                              {project.name}
                             </div>
-                          )}
 
-                          <div className={styles.progressRow}>
-                            <Progress
-                              percent={project.progress ?? 0}
-                              showInfo={false}
-                              size="small"
-                              strokeColor="var(--color-primary)"
-                              railColor="var(--border-color-light)"
-                            />
-                            <span className={styles.progressPct}>
-                              {project.progress ?? 0}%
-                            </span>
-                          </div>
+                            {subtitleText ? (
+                              <div className={styles.projectClient}>
+                                {subtitleText}
+                              </div>
+                            ) : (
+                              <div className={styles.projectClientMuted}>
+                                No client or summary added
+                              </div>
+                            )}
 
-                          <div className={styles.cardFooter}>
-                            <span className={styles.metaStats}>
-                              {project.startDate || '—'}
-                            </span>
-                            <span className={styles.metaItem}>
+                            {(companyLabel || project.activeDepartmentName) && (
+                              <div className={styles.badgeRow}>
+                                {companyLabel && (
+                                  <Tag
+                                    icon={<Building2 size={11} style={{ marginRight: 4 }} />}
+                                    className={styles.metaChip}
+                                  >
+                                    {companyLabel}
+                                  </Tag>
+                                )}
+                                {project.activeDepartmentName && (
+                                  <Tag
+                                    color="success"
+                                    icon={<Layers size={11} style={{ marginRight: 4 }} />}
+                                    className={styles.metaChip}
+                                  >
+                                    {project.activeDepartmentName}
+                                  </Tag>
+                                )}
+                              </div>
+                            )}
+
+                            <div className={styles.progressSection}>
+                              <div className={styles.progressLabelRow}>
+                                <span>Completion</span>
+                                <span className={styles.progressPct}>
+                                  {project.progress ?? 0}%
+                                </span>
+                              </div>
+                              <Progress
+                                percent={project.progress ?? 0}
+                                showInfo={false}
+                                size="small"
+                                strokeColor="var(--color-primary)"
+                                railColor="var(--border-color-light)"
+                              />
+                            </div>
+
+                            <div className={styles.dateRow}>
                               <Calendar size={12} strokeWidth={1.8} />
-                              {project.endDate || 'No due date'}
-                            </span>
-                          </div>
-                        </Card>
+                              <span>
+                                {project.startDate || '—'} → {project.endDate || 'No due date'}
+                              </span>
+                            </div>
+
+                            <div className={styles.cardFooter}>
+                              <div
+                                className={styles.cardActions}
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {canEditProject && (
+                                  <Tooltip title="Edit project">
+                                    <CustomButton
+                                      size="small"
+                                      variant="ghost"
+                                      icon={<Pencil size={13} />}
+                                      onClick={() => {
+                                        setEditingProject(project);
+                                        setDrawerOpen(true);
+                                      }}
+                                    />
+                                  </Tooltip>
+                                )}
+                                {canDeleteProject && (
+                                  <Popconfirm
+                                    title="Delete project?"
+                                    okText="Delete"
+                                    cancelText="Cancel"
+                                    okButtonProps={{ danger: true }}
+                                    onConfirm={() =>
+                                      void handleDeleteProject(project)
+                                    }
+                                  >
+                                    <CustomButton
+                                      size="small"
+                                      variant="ghost"
+                                      icon={<Trash2 size={13} />}
+                                    />
+                                  </Popconfirm>
+                                )}
+                              </div>
+                              <span className={styles.openCue}>Open →</span>
+                            </div>
+                          </Card>
+                        </div>
                       );
                     })
                   )}

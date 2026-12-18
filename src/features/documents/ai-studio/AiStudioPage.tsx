@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Input, Popconfirm, Segmented, Select, Spin, Tag, Tooltip } from 'antd';
+import { Input, Modal, Popconfirm, Segmented, Select, Spin, Switch, Tag, Tooltip } from 'antd';
 import {
   Bold,
   Code2,
@@ -12,18 +12,30 @@ import {
   Heading1,
   Heading2,
   Italic,
+  KeyRound,
   List,
   ListOrdered,
   MessageSquare,
   Minus,
   Pencil,
   RotateCcw,
+  ScanText,
   Send,
   Sparkles,
   Trash2,
 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { CustomButton } from '@/components/ui';
 import { API_ENDPOINTS } from '@/constants/endpoints';
+import { ROUTES } from '@/constants/routes';
+import { ALL_AI_MODEL_OPTIONS } from '@/lib/ai/openai';
+import { applyLocalDocumentAssist } from '@/lib/ai/localAssist';
+import {
+  consumeAiStudioImportDraft,
+  getAiHeaders,
+  getSessionGeminiKey,
+  setSessionGeminiKey,
+} from '@/lib/ai/sessionKey';
 import {
   aiChatService,
   apiClient,
@@ -83,26 +95,116 @@ function markdownToHtml(title: string, markdown: string): string {
 </html>`;
 }
 
-const AI_MODEL_OPTIONS = [
-  { label: 'Gemini 3.8 Flash', value: 'gemini-3.8-flash' },
-  { label: 'GPT-4o Mini', value: 'gpt-4o-mini' },
-  { label: 'GPT-4o', value: 'gpt-4o' },
-];
+const AI_MODEL_OPTIONS = ALL_AI_MODEL_OPTIONS;
+
+const DEMO_DRAFT_TEMPLATE = `# Functional Design Specification — PLC Hot-Standby Failover
+
+## 1. Purpose & Scope
+This specification defines the redundant Siemens S7-1500H controller architecture, bumpless failover behavior, and Factory Acceptance Test (FAT) acceptance criteria.
+
+## 2. Failover Requirements
+- Primary-to-standby switchover time shall not exceed **50 ms** under full PROFINET I/O load.
+- Process setpoints and latched alarm states must remain synchronized across redundancy fiber links.
+- Loss of sync link must raise an operator diagnostic alarm without tripping safety interlocks.
+
+## 3. FAT Verification Matrix
+- Verify automatic switchover on simulated CPU power loss.
+- Confirm SCADA historian continuity across failover events.
+- Record sign-off from Automation Lead and QA Reviewer.`;
 
 export default function AiStudioPage() {
+  const router = useRouter();
+  const [importedInitial] = useState(() => consumeAiStudioImportDraft());
   const [projects, setProjects] = useState<string[]>([]);
   const [project, setProject] = useState('');
   const [template, setTemplate] = useState('General');
-  const [model, setModel] = useState('gemini-3.8-flash');
-  const [docTitle, setDocTitle] = useState('Untitled Document');
-  const [prompt, setPrompt] = useState('');
-  const [draft, setDraft] = useState('');
-  const [viewMode, setViewMode] = useState<'edit' | 'preview'>('edit');
+  const [model, setModel] = useState('gemini-2.5-flash');
+  const [docTitle, setDocTitle] = useState(
+    () => importedInitial?.title || 'Untitled Document'
+  );
+  const [prompt, setPrompt] = useState(() => importedInitial?.prompt || '');
+  const [draft, setDraft] = useState(() => importedInitial?.draft || '');
+  const [viewMode, setViewMode] = useState<'edit' | 'preview'>(() =>
+    importedInitial ? 'preview' : 'edit'
+  );
   const [mobilePane, setMobilePane] = useState<'doc' | 'chat'>('doc');
 
   const [chatHistory, setChatHistory] = useState<AiChatResponse[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [localAssistMode, setLocalAssistMode] = useState(false);
+
+  const [aiStatus, setAiStatus] = useState<{
+    hasGeminiKey: boolean;
+    hasOpenAiKey: boolean;
+    recommendedModel?: string;
+  } | null>(null);
+  const [keyModalOpen, setKeyModalOpen] = useState(false);
+  const [sessionKeyInput, setSessionKeyInput] = useState(() =>
+    getSessionGeminiKey()
+  );
+
+  const refreshAiStatus = useCallback(async () => {
+    try {
+      const { data } = await apiClient.get<{
+        data?: {
+          hasGeminiKey: boolean;
+          hasOpenAiKey: boolean;
+          recommendedModel?: string;
+        };
+      }>(API_ENDPOINTS.AI.STATUS, { headers: getAiHeaders() });
+      if (data?.data) {
+        setAiStatus(data.data);
+        if (data.data.recommendedModel) {
+          setModel((prev) => {
+            if (prev === 'gemini-2.5-flash' && !data.data!.hasGeminiKey && data.data!.hasOpenAiKey) {
+              return data.data!.recommendedModel || 'gpt-4o-mini';
+            }
+            return prev;
+          });
+        }
+      }
+    } catch {
+      // Non-blocking
+    }
+  }, []);
+
+  useEffect(() => {
+    if (importedInitial?.title) {
+      notify.info(`Loaded "${importedInitial.title}" from OCR Archive into AI Doc Studio.`);
+    }
+    let active = true;
+    apiClient
+      .get<{
+        data?: {
+          hasGeminiKey: boolean;
+          hasOpenAiKey: boolean;
+          recommendedModel?: string;
+        };
+      }>(API_ENDPOINTS.AI.STATUS, { headers: getAiHeaders() })
+      .then(({ data }) => {
+        if (!active || !data?.data) return;
+        setAiStatus(data.data);
+        if (data.data.recommendedModel) {
+          setModel((prev) => {
+            if (
+              prev === 'gemini-2.5-flash' &&
+              !data.data!.hasGeminiKey &&
+              data.data!.hasOpenAiKey
+            ) {
+              return data.data!.recommendedModel || 'gpt-4o-mini';
+            }
+            return prev;
+          });
+        }
+      })
+      .catch(() => {
+        // Non-blocking
+      });
+    return () => {
+      active = false;
+    };
+  }, [importedInitial]);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const chatHistoryRef = useRef<HTMLDivElement | null>(null);
@@ -195,8 +297,21 @@ export default function AiStudioPage() {
         setChatHistory((prev) => [...prev, userSaved.data]);
       }
 
+      if (localAssistMode) {
+        const localDraft = applyLocalDocumentAssist({
+          prompt: activePrompt,
+          title: docTitle,
+          currentDraft: mode === 'refine' ? draft : '',
+        });
+        setDraft(localDraft);
+        if (!customPrompt) setPrompt('');
+        notify.success('[Local Demo] Updated document locally.');
+        setGenerating(false);
+        return;
+      }
+
       const { data } = await apiClient.post<{
-        data?: { draft?: string };
+        data?: { draft?: string; model?: string; provider?: string; fallbackFrom?: string };
       }>(
         API_ENDPOINTS.AI.GENERATE,
         {
@@ -208,12 +323,17 @@ export default function AiStudioPage() {
           currentDraft: mode === 'refine' ? draft : undefined,
           mode,
         },
-        { timeout: 120000 }
+        { timeout: 30000, headers: getAiHeaders() }
       );
 
       const generatedDraft = data?.data?.draft;
       if (generatedDraft) {
         setDraft(generatedDraft);
+        if (data?.data?.fallbackFrom) {
+          notify.info(
+            `Switched to ${data.data.model} because ${data.data.fallbackFrom} was unavailable.`
+          );
+        }
 
         const assistantSaved = await aiChatService
           .saveMessage({
@@ -240,9 +360,18 @@ export default function AiStudioPage() {
         );
       }
     } catch (err) {
+      const errMsg =
+        err instanceof Error ? err.message : 'Failed to generate AI draft';
+      const isBillingOrKeyError =
+        /credit|quota|billing|key|timeout|exceeded|401|402|429/i.test(errMsg);
       notify.error(
-        err instanceof Error ? err.message : 'Failed to generate AI draft'
+        isBillingOrKeyError
+          ? 'API quota exhausted, timed out, or Gemini key missing. Paste a Gemini Key or enable Local Assist.'
+          : errMsg
       );
+      if (isBillingOrKeyError) {
+        setKeyModalOpen(true);
+      }
     } finally {
       setGenerating(false);
     }
@@ -326,7 +455,7 @@ export default function AiStudioPage() {
               placeholder="Untitled engineering document"
             />
             <div className={styles.docMetaRow}>
-              <span>{project}</span>
+              <span>{project || 'General'}</span>
               <span>·</span>
               <span>{template}</span>
               <span>·</span>
@@ -361,17 +490,33 @@ export default function AiStudioPage() {
               },
             ]}
           />
-          <CustomButton
-            size="middle"
-            variant="default"
-            icon={<Copy size={14} />}
-            onClick={() => {
-              navigator.clipboard?.writeText(draft);
-              notify.success('Document copied.');
-            }}
-          >
-            Copy
-          </CustomButton>
+              <CustomButton
+                size="middle"
+                variant="default"
+                icon={<ScanText size={14} />}
+                onClick={() => router.push(ROUTES.DOCUMENTS.OCR)}
+              >
+                OCR Scan
+              </CustomButton>
+              <CustomButton
+                size="middle"
+                variant="default"
+                icon={<KeyRound size={14} />}
+                onClick={() => setKeyModalOpen(true)}
+              >
+                AI Key
+              </CustomButton>
+              <CustomButton
+                size="middle"
+                variant="default"
+                icon={<Copy size={14} />}
+                onClick={() => {
+                  navigator.clipboard?.writeText(draft);
+                  notify.success('Document copied.');
+                }}
+              >
+                Copy
+              </CustomButton>
           <CustomButton
             size="middle"
             variant="default"
@@ -523,7 +668,7 @@ export default function AiStudioPage() {
                 {docTitle || 'Untitled Document'}
               </h1>
               <div className={styles.paperSubmeta}>
-                <Tag style={{ margin: 0, borderRadius: 9999 }}>{project}</Tag>
+                <Tag style={{ margin: 0, borderRadius: 9999 }}>{project || 'General'}</Tag>
                 <Tag color="success" style={{ margin: 0, borderRadius: 9999 }}>
                   {template}
                 </Tag>
@@ -583,10 +728,30 @@ export default function AiStudioPage() {
           }`}
         >
           <div className={styles.aiPanelHeader}>
-            <h2 className={styles.aiTitle}>
-              <Sparkles size={16} color="var(--color-ai)" />
-              AI Writing Chat
-            </h2>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <h2 className={styles.aiTitle}>
+                <Sparkles size={16} color="var(--color-ai)" />
+                AI Writing Chat
+              </h2>
+              {aiStatus && (
+                <Tag
+                  color={
+                    aiStatus.hasGeminiKey
+                      ? 'success'
+                      : aiStatus.hasOpenAiKey
+                        ? 'processing'
+                        : 'warning'
+                  }
+                  style={{ borderRadius: 9999, margin: 0, fontSize: 11 }}
+                >
+                  {aiStatus.hasGeminiKey
+                    ? 'Gemini Ready'
+                    : aiStatus.hasOpenAiKey
+                      ? 'OpenAI Ready'
+                      : 'Add AI Key'}
+                </Tag>
+              )}
+            </div>
 
             <Popconfirm
               title="Clear chat history?"
@@ -647,9 +812,27 @@ export default function AiStudioPage() {
                 style={{ width: '100%' }}
                 value={model}
                 onChange={setModel}
-                options={AI_MODEL_OPTIONS}
+                options={[...AI_MODEL_OPTIONS]}
               />
             </div>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              padding: '4px 12px',
+              fontSize: 12,
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <span>Local Assist (Offline Demo Mode)</span>
+            <Switch
+              size="small"
+              checked={localAssistMode}
+              onChange={setLocalAssistMode}
+            />
           </div>
 
           {/* Chat History Thread */}
@@ -737,11 +920,22 @@ export default function AiStudioPage() {
               onPressEnter={(e) => {
                 if (!e.shiftKey) {
                   e.preventDefault();
-                  void callAi('refine');
+                  void callAi(draft.trim() ? 'refine' : 'generate');
                 }
               }}
             />
-            <div className={styles.composerActions} style={{ gridTemplateColumns: '1fr' }}>
+            <div className={styles.composerActions}>
+              <CustomButton
+                variant="default"
+                disabled={generating}
+                onClick={() => {
+                  setDocTitle('PLC Hot-Standby Failover FDS');
+                  setDraft(DEMO_DRAFT_TEMPLATE);
+                  notify.info('Sample engineering spec loaded into editor.');
+                }}
+              >
+                Sample
+              </CustomButton>
               <CustomButton
                 variant="ai"
                 fullWidth
@@ -757,6 +951,46 @@ export default function AiStudioPage() {
           </div>
         </aside>
       </div>
+
+      <Modal
+        title="Configure Gemini API Key"
+        open={keyModalOpen}
+        onCancel={() => setKeyModalOpen(false)}
+        onOk={() => {
+          setSessionGeminiKey(sessionKeyInput);
+          setKeyModalOpen(false);
+          if (sessionKeyInput.trim()) {
+            setModel('gemini-2.5-flash');
+            notify.success('Gemini API key connected for this browser session.');
+          } else {
+            notify.info('Session Gemini API key cleared.');
+          }
+          void refreshAiStatus();
+        }}
+        okText="Save key"
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <p style={{ margin: 0, fontSize: 'var(--font-size-sm)', color: 'var(--text-secondary)' }}>
+            Paste your Google Gemini API key (starts with <code>AIza...</code>) to run{' '}
+            <strong>Gemini 2.5 Flash</strong> &amp; <strong>Gemini 2.5 Pro</strong> immediately
+            across AI Doc Studio and OCR scanning, or set <code>GEMINI_API_KEY</code> in{' '}
+            <code>.env.local</code>.
+          </p>
+          <Input.Password
+            value={sessionKeyInput}
+            onChange={(e) => setSessionKeyInput(e.target.value)}
+            placeholder="AIzaSy..."
+          />
+          <a
+            href="https://aistudio.google.com/apikey"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-primary)' }}
+          >
+            Get a free/tier Gemini API key in Google AI Studio &rarr;
+          </a>
+        </div>
+      </Modal>
     </div>
   );
 }

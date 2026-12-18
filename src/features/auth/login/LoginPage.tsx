@@ -58,10 +58,23 @@ export const LoginPage: React.FC = () => {
             authData?.role ??
             extractRoleFromToken(authData?.accessToken) ??
             SUPER_ADMIN,
+          roleId: authData?.roleId ?? null,
+          companyId: authData?.companyId ?? null,
+          departmentId: authData?.departmentId ?? null,
+          departmentName: authData?.departmentName ?? null,
+          permissions: authData?.permissions ?? [],
+          headDepartmentIds: authData?.headDepartmentIds ?? [],
         })
       );
       notify.success('Signed in successfully');
-      router.push(ROUTES.SUPER_ADMIN.DASHBOARD);
+      const roleKey = (
+        authData?.role ??
+        extractRoleFromToken(authData?.accessToken) ??
+        ''
+      ).toUpperCase();
+      router.push(
+        roleKey === 'EMPLOYEE' ? ROUTES.PROJECTS.LIST : ROUTES.SUPER_ADMIN.DASHBOARD
+      );
     } catch (err) {
       notify.error(err instanceof Error ? err.message : 'Sign-in failed');
     } finally {

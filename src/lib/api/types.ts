@@ -37,6 +37,25 @@ export interface JwtResponse {
   userId: string;
   name: string;
   role?: string;
+  roleId?: string;
+  companyId?: string;
+  departmentId?: string;
+  departmentName?: string;
+  permissions?: RoleModulePermission[];
+  headDepartmentIds?: string[];
+}
+
+export interface UserMeResponse {
+  userId: string;
+  username: string;
+  name: string;
+  role?: string;
+  roleId?: string;
+  companyId?: string;
+  departmentId?: string;
+  departmentName?: string;
+  permissions?: RoleModulePermission[];
+  headDepartmentIds?: string[];
 }
 
 /* ==========================================================================
@@ -93,6 +112,7 @@ export interface DepartmentRequest {
   code: string;
   description?: string;
   companyId: string;
+  departmentHeadId?: string;
 }
 
 export interface DepartmentResponse {
@@ -100,6 +120,9 @@ export interface DepartmentResponse {
   departmentName: string;
   code: string;
   description?: string;
+  departmentHeadId?: string;
+  departmentHeadName?: string;
+  departmentHeadEmail?: string;
   companyResponse?: CompanyResponse;
   generatedPassword?: string;
   createdAt?: string;
@@ -109,6 +132,8 @@ export interface DepartmentResponse {
 export interface DepartmentInfoResponse {
   id: string;
   name: string;
+  departmentHeadId?: string;
+  departmentHeadName?: string;
 }
 
 /* ==========================================================================
@@ -187,29 +212,6 @@ export interface UserDirectoryResponse {
 }
 
 /* ==========================================================================
-   Project Folders
-   ========================================================================== */
-export interface ProjectFolderRequest {
-  projectId: string;
-  departmentId?: string;
-  projectDepartmentId?: string;
-  folderName: string;
-  description?: string;
-}
-
-export interface ProjectFolderResponse {
-  id: string;
-  projectId: string;
-  departmentId: string;
-  departmentName?: string;
-  projectDepartmentId?: string;
-  folderName: string;
-  description?: string;
-  createdBy?: string;
-  createdAt?: string;
-}
-
-/* ==========================================================================
    Projects
    ========================================================================== */
 export interface ProjectRequest {
@@ -232,6 +234,9 @@ export interface ProjectResponse {
   description?: string;
   companyId?: string;
   companyName?: string;
+  activeDepartmentId?: string;
+  activeDepartmentName?: string;
+  activeProjectDepartmentId?: string;
   stage?: string;
   priority?: string;
   progress?: number;
@@ -306,8 +311,10 @@ export interface ProjectFolderRequest {
   projectId: string;
   departmentId?: string;
   projectDepartmentId?: string;
+  parentFolderId?: string;
   folderName: string;
   description?: string;
+  subFolders?: string[];
 }
 
 export interface ProjectFolderResponse {
@@ -316,10 +323,12 @@ export interface ProjectFolderResponse {
   departmentId: string;
   departmentName?: string;
   projectDepartmentId?: string;
+  parentFolderId?: string;
   folderName: string;
   description?: string;
   createdBy?: string;
   createdAt?: string;
+  subFolders?: ProjectFolderResponse[];
 }
 
 /* ==========================================================================
@@ -327,8 +336,10 @@ export interface ProjectFolderResponse {
    ========================================================================== */
 export interface ProjectHandoverRequest {
   projectId: string;
-  fromProjectDepartmentId: string;
-  toProjectDepartmentId: string;
+  fromProjectDepartmentId?: string;
+  toProjectDepartmentId?: string;
+  toDepartmentId?: string;
+  toEmployeeIds?: string[];
   remarks?: string;
 }
 
@@ -370,29 +381,6 @@ export interface AiChatResponse {
 }
 
 /* ==========================================================================
-   Project Folders
-   ========================================================================== */
-export interface ProjectFolderRequest {
-  projectId: string;
-  departmentId?: string;
-  projectDepartmentId?: string;
-  folderName: string;
-  description?: string;
-}
-
-export interface ProjectFolderResponse {
-  id: string;
-  projectId: string;
-  departmentId: string;
-  departmentName?: string;
-  projectDepartmentId?: string;
-  folderName: string;
-  description?: string;
-  createdBy?: string;
-  createdAt?: string;
-}
-
-/* ==========================================================================
    Document Versions
    ========================================================================== */
 export interface DocumentVersionUploadRequest {
@@ -420,29 +408,6 @@ export interface DocumentVersionResponse {
 }
 
 /* ==========================================================================
-   Project Folders
-   ========================================================================== */
-export interface ProjectFolderRequest {
-  projectId: string;
-  departmentId?: string;
-  projectDepartmentId?: string;
-  folderName: string;
-  description?: string;
-}
-
-export interface ProjectFolderResponse {
-  id: string;
-  projectId: string;
-  departmentId: string;
-  departmentName?: string;
-  projectDepartmentId?: string;
-  folderName: string;
-  description?: string;
-  createdBy?: string;
-  createdAt?: string;
-}
-
-/* ==========================================================================
    Audit Logs
    ========================================================================== */
 export interface AuditLogResponse {
@@ -465,10 +430,12 @@ export interface AuditLogResponse {
 
 export interface FolderWithFiles {
   folderId: string;
+  parentFolderId?: string;
   folderName: string;
   description?: string;
   createdBy?: string;
   createdAt?: string;
+  subFolders?: FolderWithFiles[];
   files: ProjectDocumentsResponse[];
 }
 
@@ -478,27 +445,4 @@ export interface ProjectDepartmentTreeResponse {
   projectDepartmentId?: string;
   folders: FolderWithFiles[];
   rootFiles: ProjectDocumentsResponse[];
-}
-
-/* ==========================================================================
-   Project Folders
-   ========================================================================== */
-export interface ProjectFolderRequest {
-  projectId: string;
-  departmentId?: string;
-  projectDepartmentId?: string;
-  folderName: string;
-  description?: string;
-}
-
-export interface ProjectFolderResponse {
-  id: string;
-  projectId: string;
-  departmentId: string;
-  departmentName?: string;
-  projectDepartmentId?: string;
-  folderName: string;
-  description?: string;
-  createdBy?: string;
-  createdAt?: string;
 }

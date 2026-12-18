@@ -7,18 +7,24 @@ import {
   AlignJustify,
   AlignLeft,
   AlignRight,
+  Palette,
   PanelTop,
   Printer,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { CustomButton } from '@/components/ui';
+import { HEADING_COLOR_PRESETS, TEXT_COLOR_PRESETS } from '@/lib/ai/localAssist';
 
 export interface WordDocumentViewerProps {
   fileName: string;
   dept: string;
   version: string;
   content: string;
+  headingColor?: string;
+  onHeadingColorChange?: (color: string) => void;
+  textColor?: string;
+  onTextColorChange?: (color: string) => void;
 }
 
 type FontOption = 'sans' | 'serif' | 'mono';
@@ -121,15 +127,33 @@ export const WordDocumentViewer: React.FC<WordDocumentViewerProps> = ({
   dept,
   version,
   content,
+  headingColor: controlledHeadingColor,
+  onHeadingColorChange,
+  textColor: controlledTextColor,
+  onTextColorChange,
 }) => {
   const [fontFamily, setFontFamily] = useState<FontOption>('sans');
   const [fontSize, setFontSize] = useState<number>(13);
   const [textAlign, setTextAlign] = useState<AlignOption>('left');
   const [margins, setMargins] = useState<MarginOption>('normal');
   const [zoom, setZoom] = useState<number>(90);
+  const [localHeadingColor, setLocalHeadingColor] = useState<string>('#111827');
+  const [localTextColor, setLocalTextColor] = useState<string>('#1f2937');
   const [showHeaderFooter, setShowHeaderFooter] = useState(true);
   const [headerText, setHeaderText] = useState(`${fileName} · ${dept}`);
   const [footerText, setFooterText] = useState(`IntelliDocs · ${version}`);
+
+  const activeHeadingColor = controlledHeadingColor ?? localHeadingColor;
+  const setHeadingColor = (color: string) => {
+    setLocalHeadingColor(color);
+    onHeadingColorChange?.(color);
+  };
+
+  const activeTextColor = controlledTextColor ?? localTextColor;
+  const setTextColor = (color: string) => {
+    setLocalTextColor(color);
+    onTextColorChange?.(color);
+  };
 
   const pages = useMemo(() => paginateLines(content), [content]);
 
@@ -166,7 +190,8 @@ export const WordDocumentViewer: React.FC<WordDocumentViewerProps> = ({
             .sheet { width: 210mm; min-height: 297mm; margin: 16px auto; background: #fff; padding: ${MARGIN_PADDING[margins]}; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; page-break-after: always; }
             .hdr, .ftr { display: flex; justify-content: space-between; font-size: 11px; color: #6b7280; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; margin-bottom: 14px; }
             .ftr { border-bottom: none; border-top: 1px solid #e5e7eb; padding-top: 6px; margin-top: 14px; margin-bottom: 0; }
-            .body { flex: 1; line-height: 1.6; }
+            .body { flex: 1; line-height: 1.6; color: ${activeTextColor}; }
+            .body h1, .body h2, .body h3 { color: ${activeHeadingColor}; }
             @media print { body { background: #fff; } .sheet { margin: 0; box-shadow: none; } }
           </style>
         </head>
@@ -292,6 +317,96 @@ export const WordDocumentViewer: React.FC<WordDocumentViewerProps> = ({
               Header/Footer
             </CustomButton>
           </Popover>
+
+          <Popover
+            trigger="click"
+            title="Heading Color"
+            content={
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: 210 }}>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {HEADING_COLOR_PRESETS.map((preset) => (
+                    <Tooltip key={preset.color} title={preset.label}>
+                      <button
+                        type="button"
+                        aria-label={preset.label}
+                        onClick={() => setHeadingColor(preset.color)}
+                        style={{
+                          width: 22,
+                          height: 22,
+                          borderRadius: '50%',
+                          backgroundColor: preset.color,
+                          border:
+                            activeHeadingColor === preset.color
+                              ? '2px solid #000'
+                              : '1px solid #d1d5db',
+                          cursor: 'pointer',
+                        }}
+                      />
+                    </Tooltip>
+                  ))}
+                </div>
+                <Input
+                  size="small"
+                  addonBefore="Hex"
+                  value={activeHeadingColor}
+                  onChange={(e) => setHeadingColor(e.target.value)}
+                />
+              </div>
+            }
+          >
+            <CustomButton
+              size="small"
+              variant="default"
+              icon={<Palette size={13} color={activeHeadingColor} />}
+            >
+              Heading
+            </CustomButton>
+          </Popover>
+
+          <Popover
+            trigger="click"
+            title="Content Text Color"
+            content={
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: 210 }}>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {TEXT_COLOR_PRESETS.map((preset) => (
+                    <Tooltip key={preset.color} title={preset.label}>
+                      <button
+                        type="button"
+                        aria-label={preset.label}
+                        onClick={() => setTextColor(preset.color)}
+                        style={{
+                          width: 22,
+                          height: 22,
+                          borderRadius: '50%',
+                          backgroundColor: preset.color,
+                          border:
+                            activeTextColor === preset.color
+                              ? '2px solid #000'
+                              : '1px solid #d1d5db',
+                          cursor: 'pointer',
+                        }}
+                      />
+                    </Tooltip>
+                  ))}
+                </div>
+                <Input
+                  size="small"
+                  addonBefore="Hex"
+                  value={activeTextColor}
+                  onChange={(e) => setTextColor(e.target.value)}
+                />
+              </div>
+            }
+          >
+            <CustomButton
+              size="small"
+              variant="default"
+              icon={<Palette size={13} color={activeTextColor} />}
+            >
+              Text
+            </CustomButton>
+          </Popover>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -358,7 +473,7 @@ export const WordDocumentViewer: React.FC<WordDocumentViewerProps> = ({
               fontFamily: FONT_FAMILIES[fontFamily],
               fontSize: `${fontSize}px`,
               lineHeight: 1.62,
-              color: '#1f2937',
+              color: activeTextColor,
               textAlign,
               boxSizing: 'border-box',
             }}
@@ -394,7 +509,7 @@ export const WordDocumentViewer: React.FC<WordDocumentViewerProps> = ({
                       style={{
                         fontSize: `${fontSize + 2}px`,
                         fontWeight: 700,
-                        color: '#111827',
+                        color: activeHeadingColor,
                         margin: '12px 0 6px',
                       }}
                     >
@@ -409,7 +524,7 @@ export const WordDocumentViewer: React.FC<WordDocumentViewerProps> = ({
                       style={{
                         fontSize: `${fontSize + 4}px`,
                         fontWeight: 700,
-                        color: '#111827',
+                        color: activeHeadingColor,
                         margin: '14px 0 8px',
                       }}
                     >
@@ -424,7 +539,7 @@ export const WordDocumentViewer: React.FC<WordDocumentViewerProps> = ({
                       style={{
                         fontSize: `${fontSize + 7}px`,
                         fontWeight: 700,
-                        color: '#111827',
+                        color: activeHeadingColor,
                         margin: '0 0 12px',
                       }}
                     >
@@ -444,7 +559,7 @@ export const WordDocumentViewer: React.FC<WordDocumentViewerProps> = ({
                         margin: '3px 0',
                       }}
                     >
-                      <span style={{ color: '#4b5563' }}>•</span>
+                      <span style={{ color: activeTextColor, opacity: 0.75 }}>•</span>
                       <span>{renderInlineFormatting(line.slice(2))}</span>
                     </div>
                   );

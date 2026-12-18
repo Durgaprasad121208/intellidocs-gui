@@ -23,9 +23,17 @@ import {
   RefreshCw,
   Search,
   Trash2,
+  UserCheck,
 } from 'lucide-react';
 import { CustomButton, EmptyState } from '@/components/ui';
-import { companyService, departmentService, type CompanyResponse } from '@/lib/api';
+import {
+  companyService,
+  departmentService,
+  userService,
+  type CompanyResponse,
+  type UserResponse,
+} from '@/lib/api';
+import { usePermissions } from '@/lib/hooks/usePermissions';
 import { notify } from '@/lib/utils/notification';
 import type { DepartmentFormValues, DepartmentItem } from './types';
 import { NewDepartmentDrawer } from './components/NewDepartmentDrawer';
@@ -41,8 +49,14 @@ const ACCENT_PALETTE = [
 ];
 
 export const DepartmentsPage: React.FC = () => {
+  const { isAdmin, can } = usePermissions();
+  const canCreateDept = isAdmin || can('users', 'create');
+  const canEditDept = isAdmin || can('users', 'edit');
+  const canDeleteDept = isAdmin || can('users', 'delete');
+
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
   const [companies, setCompanies] = useState<CompanyResponse[]>([]);
+  const [users, setUsers] = useState<UserResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -54,12 +68,14 @@ export const DepartmentsPage: React.FC = () => {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [deptRes, compRes] = await Promise.all([
+      const [deptRes, compRes, usersRes] = await Promise.all([
         departmentService.getAll(),
         companyService.getAll(),
+        userService.getAll().catch(() => ({ data: [] as UserResponse[] })),
       ]);
       setDepartments(Array.isArray(deptRes?.data) ? deptRes.data : []);
       setCompanies(Array.isArray(compRes?.data) ? compRes.data : []);
+      setUsers(Array.isArray(usersRes?.data) ? usersRes.data : []);
     } catch (err) {
       notify.error(
         err instanceof Error ? err.message : 'Failed to load departments'
@@ -71,11 +87,16 @@ export const DepartmentsPage: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    Promise.all([departmentService.getAll(), companyService.getAll()])
-      .then(([deptRes, compRes]) => {
+    Promise.all([
+      departmentService.getAll(),
+      companyService.getAll(),
+      userService.getAll().catch(() => ({ data: [] as UserResponse[] })),
+    ])
+      .then(([deptRes, compRes, usersRes]) => {
         if (!active) return;
         setDepartments(Array.isArray(deptRes?.data) ? deptRes.data : []);
         setCompanies(Array.isArray(compRes?.data) ? compRes.data : []);
+        setUsers(Array.isArray(usersRes?.data) ? usersRes.data : []);
       })
       .catch((err) => {
         if (!active) return;
@@ -181,16 +202,18 @@ export const DepartmentsPage: React.FC = () => {
           >
             Refresh
           </CustomButton>
-          <CustomButton
-            variant="primary"
-            icon={<Plus size={15} strokeWidth={1.8} />}
-            onClick={() => {
-              setEditingDepartment(null);
-              setDrawerOpen(true);
-            }}
-          >
-            New department
-          </CustomButton>
+          {canCreateDept && (
+            <CustomButton
+              variant="primary"
+              icon={<Plus size={15} strokeWidth={1.8} />}
+              onClick={() => {
+                setEditingDepartment(null);
+                setDrawerOpen(true);
+              }}
+            >
+              New department
+            </CustomButton>
+          )}
         </div>
       </div>
 
@@ -287,47 +310,53 @@ export const DepartmentsPage: React.FC = () => {
 
                       <div className={styles.cardTopRight}>
                         <Tag className={styles.codeTag}>{dept.code}</Tag>
-                        <Tooltip title="Edit department">
-                          <CustomButton
-                            size="small"
-                            variant="ghost"
-                            aria-label={`Edit ${dept.departmentName}`}
-                            icon={<Pencil size={14} strokeWidth={1.8} />}
-                            onClick={() => {
-                              setEditingDepartment(dept);
-                              setDrawerOpen(true);
-                            }}
-                          />
-                        </Tooltip>
-                        <Popconfirm
-                          title="Remove department"
-                          description={`Delete ${dept.departmentName}?`}
-                          okText="Delete"
-                          cancelText="Cancel"
-                          okButtonProps={{ danger: true }}
-                          onConfirm={() => void handleDeleteDepartment(dept)}
-                        >
-                          <Tooltip title="Remove department">
+                        {canEditDept && (
+                          <Tooltip title="Edit department">
                             <CustomButton
                               size="small"
                               variant="ghost"
-                              aria-label={`Delete ${dept.departmentName}`}
-                              icon={<Trash2 size={14} strokeWidth={1.8} />}
+                              aria-label={`Edit ${dept.departmentName}`}
+                              icon={<Pencil size={14} strokeWidth={1.8} />}
+                              onClick={() => {
+                                setEditingDepartment(dept);
+                                setDrawerOpen(true);
+                              }}
                             />
                           </Tooltip>
-                        </Popconfirm>
-                        <Dropdown
-                          menu={{ items: menuItems }}
-                          trigger={['click']}
-                          placement="bottomRight"
-                        >
-                          <CustomButton
-                            size="small"
-                            variant="ghost"
-                            aria-label={`Actions for ${dept.departmentName}`}
-                            icon={<MoreHorizontal size={15} strokeWidth={1.8} />}
-                          />
-                        </Dropdown>
+                        )}
+                        {canDeleteDept && (
+                          <Popconfirm
+                            title="Remove department"
+                            description={`Delete ${dept.departmentName}?`}
+                            okText="Delete"
+                            cancelText="Cancel"
+                            okButtonProps={{ danger: true }}
+                            onConfirm={() => void handleDeleteDepartment(dept)}
+                          >
+                            <Tooltip title="Remove department">
+                              <CustomButton
+                                size="small"
+                                variant="ghost"
+                                aria-label={`Delete ${dept.departmentName}`}
+                                icon={<Trash2 size={14} strokeWidth={1.8} />}
+                              />
+                            </Tooltip>
+                          </Popconfirm>
+                        )}
+                        {canEditDept && (
+                          <Dropdown
+                            menu={{ items: menuItems }}
+                            trigger={['click']}
+                            placement="bottomRight"
+                          >
+                            <CustomButton
+                              size="small"
+                              variant="ghost"
+                              aria-label={`Actions for ${dept.departmentName}`}
+                              icon={<MoreHorizontal size={15} strokeWidth={1.8} />}
+                            />
+                          </Dropdown>
+                        )}
                       </div>
                     </div>
 
@@ -336,6 +365,26 @@ export const DepartmentsPage: React.FC = () => {
                       {dept.companyResponse?.name
                         ? `Company · ${dept.companyResponse.name}`
                         : 'No company assigned'}
+                    </div>
+                    <div
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        marginTop: 6,
+                        fontSize: 'var(--font-size-xs)',
+                        color: dept.departmentHeadName
+                          ? 'var(--color-primary)'
+                          : 'var(--text-muted)',
+                        fontWeight: dept.departmentHeadName ? 500 : 400,
+                      }}
+                    >
+                      <UserCheck size={13} strokeWidth={1.8} />
+                      <span>
+                        {dept.departmentHeadName
+                          ? `Department Head: ${dept.departmentHeadName}`
+                          : 'No department head assigned'}
+                      </span>
                     </div>
 
                     <div
@@ -361,6 +410,7 @@ export const DepartmentsPage: React.FC = () => {
         open={drawerOpen}
         editingDepartment={editingDepartment}
         companies={companies}
+        users={users}
         submitting={submitting}
         onClose={() => {
           setDrawerOpen(false);

@@ -27,6 +27,7 @@ import {
   House,
   FileCheck,
   MessageSquare,
+  ScanText,
 } from 'lucide-react';
 import { ROUTES } from '@/constants/routes';
 import {
@@ -86,6 +87,7 @@ const ICON_MAP: Record<
   house: House,
   filecheck: FileCheck,
   messagesquare: MessageSquare,
+  scantext: ScanText,
 };
 
 export const resolveMenuIcon = (
@@ -218,6 +220,11 @@ export const superAdminMenuSections: MenuSection[] = [
         icon: icon(Sparkles),
       },
       {
+        key: ROUTES.DOCUMENTS.OCR,
+        label: 'OCR Archive',
+        icon: icon(ScanText),
+      },
+      {
         key: ROUTES.DOCUMENTS.MY_FILES,
         label: 'My files',
         icon: icon(Files),
@@ -323,6 +330,16 @@ export const orgAdminMenuSections: MenuSection[] = [
         label: 'All projects',
         icon: icon(FolderKanban),
       },
+      {
+        key: ROUTES.DOCUMENTS.OCR,
+        label: 'OCR Archive',
+        icon: icon(ScanText),
+      },
+      {
+        key: ROUTES.DOCUMENTS.AI_STUDIO,
+        label: 'AI Doc Studio',
+        icon: icon(Sparkles),
+      },
     ],
   },
   {
@@ -390,9 +407,19 @@ export const deptManagerMenuSections: MenuSection[] = [
         icon: icon(Sparkles),
       },
       {
+        key: '/ocr',
+        label: 'OCR Archive',
+        icon: icon(ScanText),
+      },
+      {
         key: '/transmittals',
         label: 'Client transmittals',
         icon: icon(Send),
+      },
+      {
+        key: '/ocr',
+        label: 'OCR Archive',
+        icon: icon(ScanText),
       },
     ],
   },
@@ -444,6 +471,11 @@ export const engineerMenuSections: MenuSection[] = [
         key: '/ai-studio',
         label: 'AI Doc Studio',
         icon: icon(Sparkles),
+      },
+      {
+        key: '/ocr',
+        label: 'OCR Archive',
+        icon: icon(ScanText),
       },
     ],
   },
@@ -497,6 +529,11 @@ export const reviewerMenuSections: MenuSection[] = [
         icon: icon(Send),
       },
       {
+        key: '/ocr',
+        label: 'OCR Archive',
+        icon: icon(ScanText),
+      },
+      {
         key: '/projects',
         label: 'Projects',
         icon: icon(FolderKanban),
@@ -518,8 +555,11 @@ export const reviewerMenuSections: MenuSection[] = [
 const ROLE_MENU_MAP: Record<string, MenuSection[]> = {
   [SUPER_ADMIN]: superAdminMenuSections,
   [ORG_ADMIN]: orgAdminMenuSections,
+  COMPANY_ADMIN: orgAdminMenuSections,
   [DEPT_MANAGER]: deptManagerMenuSections,
+  MANAGER: deptManagerMenuSections,
   [ENGINEER]: engineerMenuSections,
+  EMPLOYEE: engineerMenuSections,
   [REVIEWER]: reviewerMenuSections,
 };
 
@@ -527,11 +567,37 @@ const ROLE_MENU_MAP: Record<string, MenuSection[]> = {
  * Returns the relevant menu sections according to the active user role.
  */
 export const getMenuSectionsForRole = (
-  role: string = SUPER_ADMIN
+  role: string = SUPER_ADMIN,
+  headDepartmentIds: string[] = []
 ): MenuSection[] => {
   if (!role) return superAdminMenuSections;
-  const normalized = role.toUpperCase().replace(/[\s-]+/g, '_');
-  return ROLE_MENU_MAP[normalized] || superAdminMenuSections;
+  const normalized = role
+    .toUpperCase()
+    .replace(/^ROLE_/, '')
+    .replace(/[\s-]+/g, '_');
+  const base = ROLE_MENU_MAP[normalized] || engineerMenuSections;
+
+  if (normalized === 'EMPLOYEE' && headDepartmentIds.length > 0) {
+    return [
+      ...base,
+      {
+        title: 'Department Head',
+        items: [
+          {
+            key: ROUTES.REVIEWS.QUEUE,
+            label: 'Review queue',
+            icon: icon(ClipboardCheck),
+          },
+          {
+            key: ROUTES.DEPT_MANAGER.HANDOFFS,
+            label: 'Handoff inbox',
+            icon: icon(Inbox),
+          },
+        ],
+      },
+    ];
+  }
+  return base;
 };
 
 export const menuSections: MenuSection[] = superAdminMenuSections;

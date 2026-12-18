@@ -32,6 +32,7 @@ export const API_ENDPOINTS = {
 
   USERS: {
     BASE: '/user',
+    ME: '/user/me',
     BY_ID: (id: string) => `/user/${id}`,
     USER_DIRECTORY: '/user/user-directory',
   },
@@ -81,6 +82,12 @@ export const API_ENDPOINTS = {
 
   AI: {
     GENERATE: '/ai/generate',
+    STATUS: '/ai/status',
+  },
+
+  DOCUMENTS_OCR: {
+    EXTRACT: '/documents/extract',
+    OCR: '/documents/ocr',
   },
 
   AI_CHATS: {

@@ -4,6 +4,7 @@ import type {
   ApiResponse,
   PageResponse,
   UserDirectoryResponse,
+  UserMeResponse,
   UserRequest,
   UserResponse,
 } from '../types';
@@ -26,6 +27,13 @@ export const userService = {
   async getAll(): Promise<ApiResponse<UserResponse[]>> {
     const { data } = await apiClient.get<ApiResponse<UserResponse[]>>(
       API_ENDPOINTS.USERS.BASE
+    );
+    return data;
+  },
+
+  async getMe(): Promise<ApiResponse<UserMeResponse>> {
+    const { data } = await apiClient.get<ApiResponse<UserMeResponse>>(
+      API_ENDPOINTS.USERS.ME
     );
     return data;
   },

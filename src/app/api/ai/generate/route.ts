@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import axios from 'axios';
+import {
+  callGeminiContent,
+  callOpenAiChat,
+  extractAxiosErrorMessage,
+  getAiServerConfig,
+  normalizeGeminiModel,
+} from '@/lib/ai/openai';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -16,7 +22,7 @@ interface GenerateBody {
 
 /**
  * POST /api/ai/generate
- * Server-side AI document draft & refinement using GEMINI_API_KEY or OPENAI_API_KEY.
+ * Server-side AI document draft & refinement using Gemini (v1beta) or OpenAI.
  */
 export async function POST(req: NextRequest) {
   let body: GenerateBody = {};
@@ -49,7 +55,7 @@ export async function POST(req: NextRequest) {
 
   const systemPrompt = isRefine
     ? `You are a senior technical documentation assistant for IntelliDocs.
-Update and refine the existing ${body.template || 'document'} (${titleContext}${projectContext})strictly according to the user's instruction.
+Update and refine the existing ${body.template || 'document'} (${titleContext}${projectContext}) strictly according to the user's instruction.
 Return the complete updated document in clean Markdown with headings (#, ##), numbered sections, and bullet points.`
     : `You are a senior technical documentation assistant for IntelliDocs.
 Write a comprehensive, well-structured document that directly and specifically addresses the user's prompt. Keep the user's requested topic as the central subject of the entire document—do not substitute generic boilerplate.
@@ -60,100 +66,118 @@ Return clean Markdown with a clear title (#), headings (##), numbered sections, 
     ? `Instruction:\n${prompt}\n\nCurrent Document:\n${body.currentDraft}`
     : prompt;
 
-  const geminiKey =
-    process.env.GEMINI_API_KEY || process.env.NEXT_PUBLIC_GEMINI_API_KEY;
-  const openAiKey =
-    process.env.OPENAI_API_KEY || process.env.NEXT_PUBLIC_OPENAI_API_KEY;
+  const headerGeminiKey = req.headers.get('x-gemini-api-key') || undefined;
+  const {
+    geminiKey,
+    geminiModel: defaultGeminiModel,
+    openAiKey,
+    openAiProjectId,
+    openAiModel: defaultOpenAiModel,
+  } = getAiServerConfig(headerGeminiKey);
 
   const requestedModel = body.model?.trim() || '';
-  const useGemini = requestedModel
-    ? requestedModel.startsWith('gemini')
+  const requestedGemini = requestedModel.startsWith('gemini');
+
+  const tryGeminiFirst = requestedModel
+    ? requestedGemini
     : Boolean(geminiKey);
-  const useOpenAi = requestedModel
-    ? !requestedModel.startsWith('gemini')
-    : !geminiKey && Boolean(openAiKey);
 
-  try {
-    if (useGemini) {
-      if (!geminiKey) {
-        return NextResponse.json(
-          { message: 'GEMINI_API_KEY is not configured on the server.' },
-          { status: 400 }
-        );
+  let primaryError: string | null = null;
+  let primaryStatus = 500;
+
+  if (tryGeminiFirst) {
+    if (geminiKey) {
+      try {
+        const result = await callGeminiContent({
+          apiKey: geminiKey,
+          model: requestedModel ? normalizeGeminiModel(requestedModel) : defaultGeminiModel,
+          systemPrompt,
+          parts: [{ text: userMessage }],
+        });
+        return NextResponse.json({
+          data: { draft: result.text, model: result.model, provider: 'gemini' },
+          message: 'AI draft generated successfully',
+        });
+      } catch (err) {
+        primaryError = extractAxiosErrorMessage(err, 'Gemini request failed');
+        primaryStatus =
+          (err as { response?: { status?: number } })?.response?.status || 500;
       }
-      const geminiModel = requestedModel || 'gemini-3.8-flash';
-      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent?key=${encodeURIComponent(geminiKey)}`;
-      const res = await axios.post(
-        geminiUrl,
+    } else if (requestedGemini && !openAiKey) {
+      return NextResponse.json(
         {
-          contents: [
-            {
-              parts: [{ text: `${systemPrompt}\n\n${userMessage}` }],
-            },
-          ],
+          message:
+            'GEMINI_API_KEY is not configured. Add GEMINI_API_KEY in .env.local or paste your Gemini key in AI Settings.',
         },
-        { timeout: 120000 }
+        { status: 400 }
       );
-      const draft =
-        res.data?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
-      return NextResponse.json({
-        data: { draft, model: geminiModel },
-        message: 'AI draft generated successfully',
-      });
     }
+  }
 
-    if (useOpenAi) {
-      if (!openAiKey) {
-        return NextResponse.json(
-          { message: 'OPENAI_API_KEY is not configured on the server.' },
-          { status: 400 }
-        );
-      }
+  if (openAiKey && (!requestedGemini || !geminiKey || primaryError)) {
+    try {
       const openAiModel =
-        requestedModel || process.env.OPENAI_MODEL || 'gpt-4o-mini';
-      const res = await axios.post(
-        'https://api.openai.com/v1/chat/completions',
-        {
-          model: openAiModel,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userMessage },
-          ],
-        },
-        {
-          headers: {
-            Authorization: `Bearer ${openAiKey}`,
-            'Content-Type': 'application/json',
-          },
-          timeout: 60000,
-        }
-      );
-      const draft = res.data?.choices?.[0]?.message?.content ?? '';
+        requestedModel && !requestedGemini ? requestedModel : defaultOpenAiModel;
+      const result = await callOpenAiChat({
+        apiKey: openAiKey,
+        projectId: openAiProjectId,
+        model: openAiModel,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userMessage },
+        ],
+      });
       return NextResponse.json({
-        data: { draft, model: openAiModel },
+        data: {
+          draft: result.text,
+          model: result.model,
+          provider: 'openai',
+          fallbackFrom: primaryError ? 'gemini' : undefined,
+        },
         message: 'AI draft generated successfully',
       });
+    } catch (err) {
+      const openAiErr = extractAxiosErrorMessage(err, 'OpenAI request failed');
+      const status =
+        (err as { response?: { status?: number } })?.response?.status ||
+        primaryStatus ||
+        500;
+      const missingGeminiHint =
+        requestedGemini && !geminiKey
+          ? 'Gemini API key is not configured and OpenAI fallback failed'
+          : null;
+      return NextResponse.json(
+        {
+          message: primaryError
+            ? `Gemini failed (${primaryError}); OpenAI fallback failed (${openAiErr}).`
+            : missingGeminiHint
+              ? `${missingGeminiHint}: ${openAiErr} Click "Gemini Key" to paste a Google AI Studio key.`
+              : openAiErr,
+        },
+        { status }
+      );
     }
+  }
 
+  if (primaryError) {
+    return NextResponse.json({ message: primaryError }, { status: primaryStatus });
+  }
+
+  if (requestedGemini && !geminiKey) {
     return NextResponse.json(
       {
         message:
-          'No AI API key configured. Set GEMINI_API_KEY or OPENAI_API_KEY in .env.local.',
+          'GEMINI_API_KEY is not configured. Add GEMINI_API_KEY in .env.local or connect a key in the UI.',
       },
       { status: 400 }
     );
-  } catch (error: unknown) {
-    const err = error as {
-      response?: { status?: number; data?: { error?: { message?: string } } };
-      message?: string;
-    };
-    const msg =
-      err?.response?.data?.error?.message ||
-      err?.message ||
-      'Failed to generate AI draft';
-    return NextResponse.json(
-      { message: msg },
-      { status: err?.response?.status || 500 }
-    );
   }
+
+  return NextResponse.json(
+    {
+      message:
+        'No AI API key configured. Set GEMINI_API_KEY or OPENAI_API_KEY in .env.local.',
+    },
+    { status: 400 }
+  );
 }

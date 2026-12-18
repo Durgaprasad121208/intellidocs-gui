@@ -1,16 +1,17 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Col, Form, Input, Row, Select } from 'antd';
 import { Check } from 'lucide-react';
 import { CustomButton, FloatingDrawer } from '@/components/ui';
-import type { CompanyResponse } from '@/lib/api';
+import type { CompanyResponse, UserResponse } from '@/lib/api';
 import type { DepartmentFormValues, DepartmentItem } from '../types';
 
 export interface NewDepartmentDrawerProps {
   open: boolean;
   editingDepartment?: DepartmentItem | null;
   companies: CompanyResponse[];
+  users?: UserResponse[];
   submitting?: boolean;
   onClose: () => void;
   onSave: (values: DepartmentFormValues, editingId?: string) => Promise<void> | void;
@@ -20,11 +21,20 @@ export const NewDepartmentDrawer: React.FC<NewDepartmentDrawerProps> = ({
   open,
   editingDepartment,
   companies,
+  users = [],
   submitting = false,
   onClose,
   onSave,
 }) => {
   const [form] = Form.useForm<DepartmentFormValues>();
+  const selectedCompanyId = Form.useWatch('companyId', form);
+
+  const companyUsers = useMemo(() => {
+    if (!selectedCompanyId) return users;
+    return users.filter(
+      (u) => !u.companyResponse?.id || u.companyResponse.id === selectedCompanyId
+    );
+  }, [selectedCompanyId, users]);
 
   useEffect(() => {
     if (!open) return;
@@ -34,6 +44,7 @@ export const NewDepartmentDrawer: React.FC<NewDepartmentDrawerProps> = ({
         code: editingDepartment.code,
         description: editingDepartment.description,
         companyId: editingDepartment.companyResponse?.id,
+        departmentHeadId: editingDepartment.departmentHeadId,
       });
     } else {
       form.resetFields();
@@ -50,6 +61,7 @@ export const NewDepartmentDrawer: React.FC<NewDepartmentDrawerProps> = ({
         code: values.code.trim().toUpperCase(),
         description: values.description?.trim() || undefined,
         companyId: values.companyId,
+        departmentHeadId: values.departmentHeadId || undefined,
       },
       editingDepartment?.id
     );
@@ -118,6 +130,7 @@ export const NewDepartmentDrawer: React.FC<NewDepartmentDrawerProps> = ({
                 showSearch
                 optionFilterProp="label"
                 placeholder="Select company"
+                onChange={() => form.setFieldValue('departmentHeadId', undefined)}
                 options={companies.map((c) => ({
                   label: c.name,
                   value: c.id,
@@ -126,6 +139,23 @@ export const NewDepartmentDrawer: React.FC<NewDepartmentDrawerProps> = ({
             </Form.Item>
           </Col>
         </Row>
+
+        <Form.Item
+          label="Department head"
+          name="departmentHeadId"
+          extra="Assigned user approves department documents and transfers projects to the next department."
+        >
+          <Select
+            allowClear
+            showSearch
+            optionFilterProp="label"
+            placeholder="Select department head user"
+            options={companyUsers.map((u) => ({
+              label: `${u.firstName} ${u.lastName} (${u.email})`,
+              value: u.id,
+            }))}
+          />
+        </Form.Item>
 
         <Form.Item label="Description" name="description">
           <Input.TextArea

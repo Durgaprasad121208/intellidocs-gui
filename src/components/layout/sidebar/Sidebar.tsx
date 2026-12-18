@@ -35,10 +35,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const router = useRouter();
   const dispatch = useDispatch<AppDispatch>();
   const collapsed = useSelector((state: RootState) => state.app.sidebarCollapsed);
+  const headDepartmentIds = useSelector(
+    (state: RootState) => state.auth.headDepartmentIds
+  );
   const screens = useBreakpoint();
 
   const isMobile = screens.md === false;
-  const menuSections = sections ?? getMenuSectionsForRole(role);
+  const menuSections =
+    sections ?? getMenuSectionsForRole(role, headDepartmentIds);
 
   const activeKey = React.useMemo(() => {
     if (!pathname) return null;
@@ -158,7 +162,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               type="button"
               aria-label="Help & documentation"
-              className={`${styles.menuItem} ${styles.menuItemCollapsed}`}
+              onClick={() => handleNavigate('/help')}
+              className={`${styles.menuItem} ${styles.menuItemCollapsed} ${
+                pathname === '/help' ? styles.menuItemActive : ''
+              }`}
             >
               <span className={styles.menuIcon}>
                 <HelpCircle size={18} strokeWidth={1.8} />
@@ -166,7 +173,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </button>
           </Tooltip>
         ) : (
-          <button type="button" className={styles.menuItem}>
+          <button
+            type="button"
+            onClick={() => handleNavigate('/help')}
+            className={`${styles.menuItem} ${
+              pathname === '/help' ? styles.menuItemActive : ''
+            }`}
+          >
             <span className={styles.menuItemLeft}>
               <span className={styles.menuIcon}>
                 <HelpCircle size={18} strokeWidth={1.8} />

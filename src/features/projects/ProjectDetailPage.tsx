@@ -2,10 +2,12 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Alert,
   Card,
   Col,
   Form,
   Input,
+  Modal,
   Popconfirm,
   Row,
   Segmented,
@@ -24,6 +26,7 @@ import {
   ArrowRightLeft,
   Building2,
   Calendar,
+  Check,
   ChevronDown,
   ChevronRight,
   ExternalLink,
@@ -32,13 +35,17 @@ import {
   FolderKanban,
   FolderOpen,
   FolderPlus,
+  Pencil,
+  Plus,
   RefreshCw,
   Send,
   Sparkles,
   Trash2,
   Upload as UploadIcon,
+  UserCheck,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { CustomButton, EmptyState, FloatingDrawer } from '@/components/ui';
@@ -53,6 +60,7 @@ import {
   type DepartmentResponse,
   type DocumentReviewStatus,
   type EmployeeInfoResponse,
+  type FolderWithFiles,
   type ProjectDepartmentResponse,
   type ProjectDepartmentTreeResponse,
   type ProjectDocumentsResponse,
@@ -61,6 +69,7 @@ import {
   type ProjectResponse,
   type UserResponse,
 } from '@/lib/api';
+import { usePermissions } from '@/lib/hooks/usePermissions';
 import { ROUTES } from '@/constants/routes';
 import { notify } from '@/lib/utils/notification';
 import { VersionHistoryTab } from './components/VersionHistoryTab';
@@ -78,6 +87,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   projectCode,
 }) => {
   const router = useRouter();
+  const { userId, username, isAdmin, can, isDepartmentHead } = usePermissions();
   const [project, setProject] = useState<ProjectResponse | null>(null);
   const [projectDept, setProjectDept] =
     useState<ProjectDepartmentResponse | null>(null);
@@ -95,12 +105,19 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [submittingDocIds, setSubmittingDocIds] = useState<
+    Record<string, boolean>
+  >({});
 
   const [deptDrawerOpen, setDeptDrawerOpen] = useState(false);
   const [empDrawerOpen, setEmpDrawerOpen] = useState(false);
   const [uploadDrawerOpen, setUploadDrawerOpen] = useState(false);
   const [folderDrawerOpen, setFolderDrawerOpen] = useState(false);
   const [handoverDrawerOpen, setHandoverDrawerOpen] = useState(false);
+  const [editingDoc, setEditingDoc] = useState<ProjectDocumentsResponse | null>(null);
+  const [editFileList, setEditFileList] = useState<UploadFile[]>([]);
+  const [rejectTarget, setRejectTarget] = useState<ProjectDocumentsResponse | null>(null);
+  const [rejectComments, setRejectComments] = useState('');
   const [selectedFileForAi, setSelectedFileForAi] =
     useState<SplitDrawerFileTarget | null>(null);
   const [docDeptFilter, setDocDeptFilter] = useState<string>('All');
@@ -130,14 +147,24 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   }>();
   const [folderForm] = Form.useForm<{
     departmentId: string;
+    parentFolderId?: string;
     folderName: string;
     description?: string;
+    subFolders?: string[];
+  }>();
+  const selectedFolderDeptId = Form.useWatch('departmentId', folderForm);
+  const selectedAssignDeptId = Form.useWatch('departmentId', deptForm);
+  const [editDocForm] = Form.useForm<{
+    documentName: string;
+    description?: string;
+    folderId?: string;
   }>();
   const [handoverForm] = Form.useForm<{
-    fromProjectDepartmentId: string;
-    toProjectDepartmentId: string;
+    toDepartmentId: string;
+    toEmployeeIds?: string[];
     remarks?: string;
   }>();
+  const selectedTransferDeptId = Form.useWatch('toDepartmentId', handoverForm);
 
   const loadProjectBundle = useCallback(async () => {
     setLoading(true);
@@ -338,11 +365,78 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
     }
   };
 
+  const activeProjectDept = useMemo(() => {
+    if (project?.activeProjectDepartmentId) {
+      const byPd = projectDepts.find(
+        (pd) => pd.id === project.activeProjectDepartmentId
+      );
+      if (byPd) return byPd;
+    }
+    if (project?.activeDepartmentId) {
+      const byDept = projectDepts.find(
+        (pd) => pd.departmentInfoResponse?.id === project.activeDepartmentId
+      );
+      if (byDept) return byDept;
+    }
+    return projectDept;
+  }, [project, projectDept, projectDepts]);
+
+  const activeDeptId =
+    project?.activeDepartmentId ?? activeProjectDept?.departmentInfoResponse?.id;
+  const activeDeptName =
+    project?.activeDepartmentName ?? activeProjectDept?.departmentInfoResponse?.name;
+  const activeDeptHeadId =
+    activeProjectDept?.departmentInfoResponse?.departmentHeadId ??
+    departments.find((d) => d.id === activeDeptId)?.departmentHeadId;
+  const activeDeptHeadName =
+    activeProjectDept?.departmentInfoResponse?.departmentHeadName ??
+    departments.find((d) => d.id === activeDeptId)?.departmentHeadName;
+
+  const isCurrentDeptHead = Boolean(userId && activeDeptHeadId === userId);
+  const canCreateDoc = can('documents', 'create');
+  const canEditDoc = can('documents', 'edit');
+  const canManageProjectStructure = isAdmin || can('projects', 'edit');
+  const canManageTeam =
+    isAdmin || can('projects', 'edit') || isCurrentDeptHead;
+  const canCreateFolders = isAdmin || can('documents', 'create');
+  const canDeleteFolders = isAdmin || can('documents', 'delete');
+  const canTransferProject =
+    Boolean(activeProjectDept) && (isAdmin || isCurrentDeptHead);
+
+  const userUploadablePd = useMemo(() => {
+    if (isAdmin) return activeProjectDept ?? projectDept;
+    if (!userId) return null;
+    if (activeProjectDept) {
+      const inActive =
+        activeProjectDept.employeeInfoResponse?.some((e) => e.id === userId) ||
+        activeProjectDept.departmentInfoResponse?.departmentHeadId === userId;
+      if (inActive) return activeProjectDept;
+    }
+    return null;
+  }, [activeProjectDept, isAdmin, projectDept, userId]);
+
+  const canUploadDoc = canCreateDoc && Boolean(userUploadablePd);
+
+  const activeDeptDocs = useMemo(
+    () =>
+      activeDeptId
+        ? documents.filter((d) => d.departmentId === activeDeptId)
+        : [],
+    [activeDeptId, documents]
+  );
+  const unapprovedActiveDocs = useMemo(
+    () => activeDeptDocs.filter((d) => d.reviewStatus !== 'APPROVED'),
+    [activeDeptDocs]
+  );
+  const readyToTransfer =
+    activeDeptDocs.length > 0 && unapprovedActiveDocs.length === 0;
+
   const handleAddEmployees = async (values: { employeeIds: string[] }) => {
-    if (!projectDept) return;
+    const targetPd = activeProjectDept ?? projectDept;
+    if (!targetPd) return;
     setSubmitting(true);
     try {
-      await projectDepartmentService.addEmployees(projectDept.id, {
+      await projectDepartmentService.addEmployees(targetPd.id, {
         employeeIds: values.employeeIds,
       });
       notify.success('Employees assigned to project department.');
@@ -359,9 +453,10 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   };
 
   const handleRemoveEmployee = async (employeeId: string) => {
-    if (!projectDept) return;
+    const targetPd = activeProjectDept ?? projectDept;
+    if (!targetPd) return;
     try {
-      await projectDepartmentService.removeEmployees(projectDept.id, {
+      await projectDepartmentService.removeEmployees(targetPd.id, {
         employeeIds: [employeeId],
       });
       notify.success('Employee removed from project department.');
@@ -417,25 +512,44 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
 
   const handleCreateFolder = async (values: {
     departmentId: string;
+    parentFolderId?: string;
     folderName: string;
     description?: string;
+    subFolders?: string[];
   }) => {
     setSubmitting(true);
     try {
       const matchedPd = projectDepts.find(
         (pd) => pd.departmentInfoResponse?.id === values.departmentId
       );
+      const cleanedSubFolders = (values.subFolders ?? [])
+        .map((name) => name?.trim())
+        .filter((name): name is string => Boolean(name));
+
       const res = await projectFolderService.create({
         projectId: projectCode,
         departmentId: values.departmentId,
         projectDepartmentId: matchedPd?.id,
+        parentFolderId: values.parentFolderId || undefined,
         folderName: values.folderName.trim(),
         description: values.description?.trim() || undefined,
+        subFolders: cleanedSubFolders.length > 0 ? cleanedSubFolders : undefined,
       });
       if (res?.data) {
-        setFolders((prev) => [...prev, res.data]);
+        const createdList = [res.data, ...(res.data.subFolders ?? [])];
+        setFolders((prev) => [...prev, ...createdList]);
+        setExpandedFolderIds((prev) => ({
+          ...prev,
+          ...(values.parentFolderId ? { [values.parentFolderId]: true } : {}),
+          ...(cleanedSubFolders.length > 0 ? { [res.data.id]: true } : {}),
+        }));
       }
-      notify.success(`Folder "${values.folderName.trim()}" created.`);
+      const subCount = res?.data?.subFolders?.length ?? 0;
+      notify.success(
+        subCount > 0
+          ? `Folder "${values.folderName.trim()}" created with ${subCount} inbuilt ${subCount === 1 ? 'subfolder' : 'subfolders'}.`
+          : `Folder "${values.folderName.trim()}" created.`
+      );
       setFolderDrawerOpen(false);
       folderForm.resetFields();
       await loadProjectBundle();
@@ -456,6 +570,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
         setActiveFolderId(null);
       }
       notify.success('Folder deleted.');
+      await loadProjectBundle();
     } catch (err) {
       notify.error(
         err instanceof Error ? err.message : 'Failed to delete folder'
@@ -463,11 +578,60 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
     }
   };
 
+  const updateFolderDocRecursive = (
+    folder: FolderWithFiles,
+    updatedDoc: ProjectDocumentsResponse
+  ): FolderWithFiles => ({
+    ...folder,
+    files: folder.files?.map((f) => (f.id === updatedDoc.id ? updatedDoc : f)),
+    subFolders: folder.subFolders?.map((sub) =>
+      updateFolderDocRecursive(sub, updatedDoc)
+    ),
+  });
+
+  const removeFolderDocRecursive = (
+    folder: FolderWithFiles,
+    docId: string
+  ): FolderWithFiles => ({
+    ...folder,
+    files: folder.files?.filter((f) => f.id !== docId),
+    subFolders: folder.subFolders?.map((sub) =>
+      removeFolderDocRecursive(sub, docId)
+    ),
+  });
+
+  const syncDocumentUpdate = (updatedDoc: ProjectDocumentsResponse) => {
+    setDocuments((prev) =>
+      prev.map((d) => (d.id === updatedDoc.id ? updatedDoc : d))
+    );
+    setProjectTree((prev) =>
+      prev.map((dept) => ({
+        ...dept,
+        rootFiles: dept.rootFiles?.map((f) =>
+          f.id === updatedDoc.id ? updatedDoc : f
+        ),
+        folders: dept.folders.map((folder) =>
+          updateFolderDocRecursive(folder, updatedDoc)
+        ),
+      }))
+    );
+  };
+
   const handleDeleteDocument = async (docId: string) => {
     try {
       await projectDocumentService.remove(docId);
       setDocuments((prev) => prev.filter((d) => d.id !== docId));
+      setProjectTree((prev) =>
+        prev.map((dept) => ({
+          ...dept,
+          rootFiles: dept.rootFiles?.filter((f) => f.id !== docId),
+          folders: dept.folders.map((folder) =>
+            removeFolderDocRecursive(folder, docId)
+          ),
+        }))
+      );
       notify.success('Document deleted.');
+      await loadProjectBundle();
     } catch (err) {
       notify.error(
         err instanceof Error ? err.message : 'Failed to delete document'
@@ -475,44 +639,106 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
     }
   };
 
-  const handleCreateHandover = async (values: {
-    fromProjectDepartmentId: string;
-    toProjectDepartmentId: string;
-    remarks?: string;
+  const handleUpdateDocument = async (values: {
+    documentName: string;
+    description?: string;
+    folderId?: string;
   }) => {
+    if (!editingDoc) return;
     setSubmitting(true);
     try {
-      let resolvedToProjectDepartmentId = values.toProjectDepartmentId;
-      const isRawDepartmentId = departments.some(
-        (d) => d.id === values.toProjectDepartmentId
+      const rawFile = editFileList[0]?.originFileObj;
+      await projectDocumentService.update(editingDoc.id, {
+        documentName: values.documentName.trim(),
+        description: values.description?.trim() || '',
+        folderId: values.folderId || undefined,
+        documentUrl: rawFile,
+      });
+      notify.success(`Updated "${values.documentName.trim()}".`);
+      setEditingDoc(null);
+      editDocForm.resetFields();
+      setEditFileList([]);
+      await loadProjectBundle();
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to update document'
       );
-      if (isRawDepartmentId) {
-        try {
-          const created = await projectDepartmentService.create({
-            projectId: projectCode,
-            departmentId: values.toProjectDepartmentId,
-          });
-          if (created?.data?.id) {
-            resolvedToProjectDepartmentId = created.data.id;
-          }
-        } catch {
-          // Department may already be assigned to this project; backend resolves by departmentId
-        }
-      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
+  const handleApproveDoc = async (doc: ProjectDocumentsResponse) => {
+    try {
+      const res = await projectDocumentService.approve(doc.id, 'Approved');
+      if (res?.data) {
+        syncDocumentUpdate(res.data);
+      }
+      notify.success(`${doc.documentName} approved.`);
+      await loadProjectBundle();
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to approve document'
+      );
+    }
+  };
+
+  const handleConfirmRejectDoc = async () => {
+    if (!rejectTarget) return;
+    if (!rejectComments.trim()) {
+      notify.warning('Please enter feedback or requested changes.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await projectDocumentService.reject(
+        rejectTarget.id,
+        rejectComments.trim()
+      );
+      if (res?.data) {
+        syncDocumentUpdate(res.data);
+      }
+      notify.info(`Changes requested for ${rejectTarget.documentName}.`);
+      setRejectTarget(null);
+      setRejectComments('');
+      await loadProjectBundle();
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to request changes'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCreateHandover = async (values: {
+    toDepartmentId: string;
+    toEmployeeIds?: string[];
+    remarks?: string;
+  }) => {
+    if (!activeProjectDept) {
+      notify.warning('No active department assigned to this project.');
+      return;
+    }
+    setSubmitting(true);
+    try {
       await projectHandoverService.create({
         projectId: projectCode,
-        fromProjectDepartmentId: values.fromProjectDepartmentId,
-        toProjectDepartmentId: resolvedToProjectDepartmentId,
+        fromProjectDepartmentId: activeProjectDept.id,
+        toDepartmentId: values.toDepartmentId,
+        toEmployeeIds:
+          values.toEmployeeIds && values.toEmployeeIds.length > 0
+            ? values.toEmployeeIds
+            : undefined,
         remarks: values.remarks?.trim() || undefined,
       });
-      notify.success('Project handover recorded.');
+      notify.success('Project transferred to the selected department.');
       setHandoverDrawerOpen(false);
       handoverForm.resetFields();
       await loadProjectBundle();
     } catch (err) {
       notify.error(
-        err instanceof Error ? err.message : 'Failed to create handover'
+        err instanceof Error ? err.message : 'Failed to transfer project'
       );
     } finally {
       setSubmitting(false);
@@ -532,18 +758,28 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   };
 
   const handleSubmitDocumentReview = async (doc: ProjectDocumentsResponse) => {
+    if (submittingDocIds[doc.id]) return;
+    setSubmittingDocIds((prev) => ({ ...prev, [doc.id]: true }));
     try {
       const res = await projectDocumentService.submitForReview(doc.id);
-      if (res?.data) {
-        setDocuments((prev) =>
-          prev.map((d) => (d.id === doc.id ? res.data : d))
-        );
-      }
+      const updatedDoc: ProjectDocumentsResponse = {
+        ...doc,
+        ...(res?.data ?? {}),
+        reviewStatus: res?.data?.reviewStatus ?? 'PENDING',
+      };
+      syncDocumentUpdate(updatedDoc);
       notify.success(`${doc.documentName} submitted for review.`);
+      await loadProjectBundle();
     } catch (err) {
       notify.error(
         err instanceof Error ? err.message : 'Failed to submit for review'
       );
+    } finally {
+      setSubmittingDocIds((prev) => {
+        const next = { ...prev };
+        delete next[doc.id];
+        return next;
+      });
     }
   };
 
@@ -552,7 +788,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
     { label: string; color: string }
   > = {
     DRAFT: { label: 'Draft', color: 'default' },
-    PENDING: { label: 'Pending', color: 'warning' },
+    PENDING: { label: 'Submitted', color: 'processing' },
     APPROVED: { label: 'Approved', color: 'success' },
     CHANGES_REQUESTED: { label: 'Changes requested', color: 'error' },
   };
@@ -605,6 +841,12 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
         ),
     },
     {
+      title: 'Uploaded by',
+      dataIndex: 'uploadedByName',
+      key: 'uploadedByName',
+      render: (val?: string) => val || '—',
+    },
+    {
       title: 'Status',
       key: 'reviewStatus',
       render: (_, record) => {
@@ -623,20 +865,53 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
       title: 'Actions',
       key: 'actions',
       align: 'right',
-      width: 210,
+      width: 280,
       render: (_, record) => {
         const status = record.reviewStatus ?? 'DRAFT';
+        const isDocOwner = Boolean(
+          (userId && record.uploadedById === userId) ||
+            (username &&
+              record.uploadedByName?.toLowerCase() === username.toLowerCase())
+        );
+        const canApproveDoc =
+          status === 'PENDING' &&
+          (isAdmin || isDepartmentHead(record.departmentId));
         return (
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            {(status === 'DRAFT' || status === 'CHANGES_REQUESTED') && (
+            {isDocOwner && (status === 'DRAFT' || status === 'CHANGES_REQUESTED') && (
               <CustomButton
                 size="small"
                 variant="primary"
                 icon={<Send size={12} />}
+                loading={Boolean(submittingDocIds[record.id])}
+                disabled={Boolean(submittingDocIds[record.id])}
                 onClick={() => void handleSubmitDocumentReview(record)}
               >
                 Submit
               </CustomButton>
+            )}
+            {canApproveDoc && (
+              <>
+                <CustomButton
+                  size="small"
+                  variant="primary"
+                  icon={<Check size={12} />}
+                  onClick={() => void handleApproveDoc(record)}
+                >
+                  Approve
+                </CustomButton>
+                <CustomButton
+                  size="small"
+                  variant="default"
+                  icon={<X size={12} />}
+                  onClick={() => {
+                    setRejectTarget(record);
+                    setRejectComments('');
+                  }}
+                >
+                  Reject
+                </CustomButton>
+              </>
             )}
             {record.documentUrl && (
               <Tooltip title="Open file">
@@ -673,22 +948,42 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                 }
               />
             </Tooltip>
-            <Popconfirm
-              title="Delete document"
-              description={`Delete ${record.documentName}?`}
-              okText="Delete"
-              cancelText="Cancel"
-              okButtonProps={{ danger: true }}
-              onConfirm={() => void handleDeleteDocument(record.id)}
-            >
-              <Tooltip title="Delete">
+            {isDocOwner && canEditDoc && (
+              <Tooltip title="Update document">
                 <CustomButton
                   size="small"
                   variant="ghost"
-                  icon={<Trash2 size={14} />}
+                  icon={<Pencil size={14} />}
+                  onClick={() => {
+                    setEditingDoc(record);
+                    editDocForm.setFieldsValue({
+                      documentName: record.documentName,
+                      description: record.description ?? '',
+                      folderId: record.folderId ?? undefined,
+                    });
+                    setEditFileList([]);
+                  }}
                 />
               </Tooltip>
-            </Popconfirm>
+            )}
+            {isDocOwner && (
+              <Popconfirm
+                title="Delete document"
+                description={`Delete ${record.documentName}?`}
+                okText="Delete"
+                cancelText="Cancel"
+                okButtonProps={{ danger: true }}
+                onConfirm={() => void handleDeleteDocument(record.id)}
+              >
+                <Tooltip title="Delete">
+                  <CustomButton
+                    size="small"
+                    variant="ghost"
+                    icon={<Trash2 size={14} />}
+                  />
+                </Tooltip>
+              </Popconfirm>
+            )}
           </div>
         );
       },
@@ -734,8 +1029,8 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   ];
 
   const assignedEmployees: EmployeeInfoResponse[] = useMemo(
-    () => projectDept?.employeeInfoResponse ?? [],
-    [projectDept]
+    () => (activeProjectDept ?? projectDept)?.employeeInfoResponse ?? [],
+    [activeProjectDept, projectDept]
   );
 
   const docDepartmentNames = useMemo(() => {
@@ -759,31 +1054,57 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
     [activeFolderId, folders]
   );
 
-  const openFolderDrawer = () => {
+  const folderPathMap = useMemo(() => {
+    const byId = new Map<string, ProjectFolderResponse>();
+    folders.forEach((f) => byId.set(f.id, f));
+    const paths = new Map<string, string>();
+    folders.forEach((f) => {
+      const segments: string[] = [];
+      const visited = new Set<string>();
+      let curr: ProjectFolderResponse | undefined = f;
+      while (curr && !visited.has(curr.id)) {
+        visited.add(curr.id);
+        segments.unshift(curr.folderName);
+        curr = curr.parentFolderId ? byId.get(curr.parentFolderId) : undefined;
+      }
+      paths.set(f.id, segments.join(' / '));
+    });
+    return paths;
+  }, [folders]);
+
+  const openFolderDrawer = (parentFolder?: {
+    folderId: string;
+    departmentId?: string;
+  }) => {
     const matchedPd =
       projectDepts.find(
         (pd) => pd.departmentInfoResponse?.name === docDeptFilter
       ) ?? projectDept;
     folderForm.setFieldsValue({
-      departmentId: matchedPd?.departmentInfoResponse?.id,
+      departmentId:
+        parentFolder?.departmentId ?? matchedPd?.departmentInfoResponse?.id,
+      parentFolderId: parentFolder?.folderId,
       folderName: '',
       description: '',
+      subFolders: [],
     });
     setFolderDrawerOpen(true);
   };
 
-  const openUploadDrawer = () => {
+  const openUploadDrawer = (presetFolderId?: string, presetPdId?: string) => {
     const matchedPd =
+      (presetPdId
+        ? projectDepts.find((pd) => pd.id === presetPdId)
+        : undefined) ??
       (activeFolder?.projectDepartmentId
         ? projectDepts.find((pd) => pd.id === activeFolder.projectDepartmentId)
         : undefined) ??
-      projectDepts.find(
-        (pd) => pd.departmentInfoResponse?.name === docDeptFilter
-      ) ??
+      userUploadablePd ??
+      activeProjectDept ??
       projectDept;
     uploadForm.setFieldsValue({
       projectDepartmentId: matchedPd?.id,
-      folderId: activeFolderId ?? undefined,
+      folderId: presetFolderId ?? activeFolderId ?? undefined,
       documentName: '',
       description: '',
     });
@@ -802,18 +1123,33 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
           const deptDocs = documents.filter(
             (d) => (d.departmentName || 'Unassigned') === deptName
           );
-          return {
-            departmentId: deptFolders[0]?.departmentId ?? deptName,
-            departmentName: deptName,
-            projectDepartmentId: deptFolders[0]?.projectDepartmentId,
-            folders: deptFolders.map((f) => ({
+          const nodeMap = new Map<string, FolderWithFiles>();
+          deptFolders.forEach((f) => {
+            nodeMap.set(f.id, {
               folderId: f.id,
+              parentFolderId: f.parentFolderId,
               folderName: f.folderName,
               description: f.description,
               createdBy: f.createdBy,
               createdAt: f.createdAt,
+              subFolders: [],
               files: deptDocs.filter((d) => d.folderId === f.id),
-            })),
+            });
+          });
+          const rootFolders: FolderWithFiles[] = [];
+          deptFolders.forEach((f) => {
+            const node = nodeMap.get(f.id)!;
+            if (f.parentFolderId && nodeMap.has(f.parentFolderId)) {
+              nodeMap.get(f.parentFolderId)!.subFolders!.push(node);
+            } else {
+              rootFolders.push(node);
+            }
+          });
+          return {
+            departmentId: deptFolders[0]?.departmentId ?? deptName,
+            departmentName: deptName,
+            projectDepartmentId: deptFolders[0]?.projectDepartmentId,
+            folders: rootFolders,
             rootFiles: deptDocs.filter((d) => !d.folderId),
           };
         });
@@ -821,6 +1157,191 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
     if (docDeptFilter === 'All') return source;
     return source.filter((d) => d.departmentName === docDeptFilter);
   }, [docDeptFilter, docDepartmentNames, documents, folders, projectTree]);
+
+  const countFolderTreeStats = (
+    folder: FolderWithFiles
+  ): { folders: number; files: number } => {
+    const subs = folder.subFolders ?? [];
+    let folderCount = 1;
+    let fileCount = folder.files?.length ?? 0;
+    subs.forEach((sub) => {
+      const subStats = countFolderTreeStats(sub);
+      folderCount += subStats.folders;
+      fileCount += subStats.files;
+    });
+    return { folders: folderCount, files: fileCount };
+  };
+
+  const renderFolderNode = (
+    folder: FolderWithFiles,
+    deptNode: ProjectDepartmentTreeResponse,
+    depth = 0
+  ): React.ReactNode => {
+    const isExpanded = Boolean(expandedFolderIds[folder.folderId]);
+    const files = folder.files ?? [];
+    const subFolders = folder.subFolders ?? [];
+    const stats = countFolderTreeStats(folder);
+    const totalSubFolders = stats.folders - 1;
+
+    return (
+      <div
+        key={folder.folderId}
+        style={{
+          borderBottom:
+            depth === 0 ? '1px solid var(--border-color-light)' : undefined,
+          borderTop:
+            depth > 0 ? '1px solid var(--border-color-light)' : undefined,
+        }}
+      >
+        <div
+          onClick={() => toggleFolderExpand(folder.folderId)}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '10px 16px',
+            paddingLeft: 16 + depth * 20,
+            cursor: 'pointer',
+            backgroundColor: isExpanded ? 'var(--bg-soft)' : 'transparent',
+            transition: 'background-color 0.15s ease',
+          }}
+        >
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              minWidth: 0,
+            }}
+          >
+            {isExpanded ? (
+              <ChevronDown size={15} color="var(--text-secondary)" />
+            ) : (
+              <ChevronRight size={15} color="var(--text-secondary)" />
+            )}
+            {isExpanded ? (
+              <FolderOpen size={16} color="var(--color-primary)" />
+            ) : (
+              <Folder size={16} color="var(--color-primary)" />
+            )}
+            <span
+              style={{
+                fontWeight: 600,
+                color: 'var(--text-heading)',
+              }}
+            >
+              {folder.folderName}
+            </span>
+            {totalSubFolders > 0 && (
+              <Tag style={{ borderRadius: 9999, margin: 0 }}>
+                {totalSubFolders}{' '}
+                {totalSubFolders === 1 ? 'subfolder' : 'subfolders'}
+              </Tag>
+            )}
+            <Tag style={{ borderRadius: 9999, margin: 0 }}>
+              {stats.files} {stats.files === 1 ? 'file' : 'files'}
+            </Tag>
+          </div>
+
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {canCreateFolders && (
+              <Tooltip title="Create subfolder inside this folder">
+                <CustomButton
+                  size="small"
+                  variant="default"
+                  icon={<FolderPlus size={12} />}
+                  onClick={() =>
+                    openFolderDrawer({
+                      folderId: folder.folderId,
+                      departmentId: deptNode.departmentId,
+                    })
+                  }
+                >
+                  Subfolder
+                </CustomButton>
+              </Tooltip>
+            )}
+            {canUploadDoc && (isAdmin || deptNode.departmentId === activeDeptId) && (
+              <CustomButton
+                size="small"
+                variant="default"
+                icon={<UploadIcon size={12} />}
+                onClick={() =>
+                  openUploadDrawer(
+                    folder.folderId,
+                    deptNode.projectDepartmentId || userUploadablePd?.id
+                  )
+                }
+              >
+                Upload
+              </CustomButton>
+            )}
+            {canDeleteFolders && (
+              <Popconfirm
+                title="Delete folder?"
+                description={
+                  totalSubFolders > 0
+                    ? 'This will also delete all inbuilt subfolders inside it.'
+                    : undefined
+                }
+                onConfirm={() => void handleDeleteFolder(folder.folderId)}
+              >
+                <CustomButton
+                  size="small"
+                  variant="ghost"
+                  icon={<Trash2 size={13} />}
+                />
+              </Popconfirm>
+            )}
+          </div>
+        </div>
+
+        {isExpanded && (
+          <div
+            style={{
+              borderTop: '1px solid var(--border-color-light)',
+              backgroundColor: 'var(--bg-card)',
+            }}
+          >
+            {subFolders.map((sub) => renderFolderNode(sub, deptNode, depth + 1))}
+
+            {files.length > 0 && (
+              <div style={{ paddingLeft: 24 + depth * 20 }}>
+                <Table<ProjectDocumentsResponse>
+                  rowKey="id"
+                  columns={documentColumns}
+                  dataSource={files}
+                  size="small"
+                  scroll={{ x: 'max-content' }}
+                  pagination={false}
+                />
+              </div>
+            )}
+
+            {subFolders.length === 0 && files.length === 0 && (
+              <div
+                style={{
+                  padding: '14px 16px',
+                  paddingLeft: 40 + depth * 20,
+                  fontSize: 'var(--font-size-xs)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                No folders or files inside {folder.folderName} yet.
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className={styles.page}>
@@ -842,29 +1363,38 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
           >
             Refresh
           </CustomButton>
-          <CustomButton
-            variant="default"
-            icon={<UploadIcon size={15} />}
-            disabled={!projectDept}
-            onClick={() => setUploadDrawerOpen(true)}
-          >
-            Upload document
-          </CustomButton>
-          <CustomButton
-            variant="primary"
-            icon={<Send size={15} />}
-            onClick={() => {
-              if (projectDept) {
-                handoverForm.setFieldValue(
-                  'fromProjectDepartmentId',
-                  projectDept.id
-                );
+          {canCreateDoc && (
+            <Tooltip
+              title={
+                !canUploadDoc && activeDeptName
+                  ? `Uploads are currently active for ${activeDeptName} team members`
+                  : undefined
               }
-              setHandoverDrawerOpen(true);
-            }}
-          >
-            New handover
-          </CustomButton>
+            >
+              <span>
+                <CustomButton
+                  variant="default"
+                  icon={<UploadIcon size={15} />}
+                  disabled={!canUploadDoc}
+                  onClick={() => openUploadDrawer()}
+                >
+                  Upload document
+                </CustomButton>
+              </span>
+            </Tooltip>
+          )}
+          {canTransferProject && (
+            <CustomButton
+              variant="primary"
+              icon={<ArrowRightLeft size={15} />}
+              onClick={() => {
+                handoverForm.resetFields();
+                setHandoverDrawerOpen(true);
+              }}
+            >
+              Transfer project
+            </CustomButton>
+          )}
         </div>
       </div>
 
@@ -882,10 +1412,20 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                 }}
               >
                 <div>
-                  <Tag icon={<FolderKanban size={12} />} style={{ borderRadius: 9999 }}>
-                    {projectDept?.departmentInfoResponse?.name ??
-                      'No department assigned'}
-                  </Tag>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <Tag icon={<FolderKanban size={12} />} style={{ borderRadius: 9999, margin: 0 }}>
+                      {activeDeptName ?? 'No department assigned'}
+                    </Tag>
+                    {activeDeptHeadName && (
+                      <Tag
+                        color="success"
+                        icon={<UserCheck size={12} style={{ marginRight: 4 }} />}
+                        style={{ borderRadius: 9999, margin: 0 }}
+                      >
+                        Head: {activeDeptHeadName}
+                      </Tag>
+                    )}
+                  </div>
                   <h1 className={styles.projectTitle} style={{ marginTop: 8 }}>
                     {project.code ? `${project.code} · ` : ''}
                     {project.name}
@@ -935,25 +1475,56 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                             }}
                           >
                             <h3 style={{ margin: 0, fontWeight: 600 }}>
-                              Assigned Department
+                              Active Department
                             </h3>
-                            <CustomButton
-                              size="middle"
-                              variant="default"
-                              onClick={() => setDeptDrawerOpen(true)}
-                            >
-                              {projectDept ? 'Change' : 'Assign department'}
-                            </CustomButton>
+                            {canManageProjectStructure && (
+                              <CustomButton
+                                size="middle"
+                                variant="default"
+                                onClick={() => setDeptDrawerOpen(true)}
+                              >
+                                {activeProjectDept ? 'Assign another' : 'Assign department'}
+                              </CustomButton>
+                            )}
                           </div>
 
-                          {projectDept?.departmentInfoResponse ? (
-                            <div>
-                              <Tag color="success">
-                                {projectDept.departmentInfoResponse.name}
-                              </Tag>
-                              <div style={{ fontWeight: 600, marginTop: 8 }}>
-                                {projectDept.departmentInfoResponse.name}
+                          {activeDeptName ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                <Tag color="success" style={{ margin: 0 }}>
+                                  {activeDeptName}
+                                </Tag>
+                                {activeDeptHeadName && (
+                                  <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-secondary)' }}>
+                                    Department Head: <strong>{activeDeptHeadName}</strong>
+                                  </span>
+                                )}
                               </div>
+                              <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-secondary)' }}>
+                                {activeDeptDocs.length === 0
+                                  ? 'No documents uploaded by this department yet.'
+                                  : readyToTransfer
+                                    ? `All ${activeDeptDocs.length} department documents approved — ready for transfer.`
+                                    : `${activeDeptDocs.length - unapprovedActiveDocs.length}/${activeDeptDocs.length} documents approved (${unapprovedActiveDocs.length} remaining).`}
+                              </div>
+                              {projectDepts.length > 1 && (
+                                <div style={{ marginTop: 4 }}>
+                                  <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)', marginBottom: 4 }}>
+                                    Project department history:
+                                  </div>
+                                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                    {projectDepts.map((pd) => (
+                                      <Tag
+                                        key={pd.id}
+                                        color={pd.id === activeProjectDept?.id ? 'success' : 'default'}
+                                        style={{ margin: 0 }}
+                                      >
+                                        {pd.departmentInfoResponse?.name || 'Department'}
+                                      </Tag>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
                             </div>
                           ) : (
                             <EmptyState
@@ -983,15 +1554,17 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                               <Users size={15} style={{ marginRight: 6 }} />
                               Assigned Employees ({assignedEmployees.length})
                             </h3>
-                            <CustomButton
-                              size="middle"
-                              variant="primary"
-                              icon={<UserPlus size={14} />}
-                              disabled={!projectDept}
-                              onClick={() => setEmpDrawerOpen(true)}
-                            >
-                              Add employees
-                            </CustomButton>
+                            {canManageTeam && (
+                              <CustomButton
+                                size="middle"
+                                variant="primary"
+                                icon={<UserPlus size={14} />}
+                                disabled={!activeProjectDept}
+                                onClick={() => setEmpDrawerOpen(true)}
+                              >
+                                Add employees
+                              </CustomButton>
+                            )}
                           </div>
 
                           {assignedEmployees.length === 0 ? (
@@ -1000,8 +1573,8 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                               icon={<Users size={18} strokeWidth={1.8} />}
                               title="No employees assigned"
                               description={
-                                projectDept
-                                  ? 'Add engineers or reviewers to collaborate on this project.'
+                                activeProjectDept
+                                  ? 'Add department members to upload and collaborate on this project.'
                                   : 'Assign a department first, then add team members.'
                               }
                             />
@@ -1028,18 +1601,20 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                                   <span>
                                     {emp.firstName} {emp.lastName}
                                   </span>
-                                  <Popconfirm
-                                    title="Remove employee?"
-                                    onConfirm={() =>
-                                      void handleRemoveEmployee(emp.id)
-                                    }
-                                  >
-                                    <CustomButton
-                                      size="small"
-                                      variant="ghost"
-                                      icon={<Trash2 size={13} />}
-                                    />
-                                  </Popconfirm>
+                                  {canManageTeam && (
+                                    <Popconfirm
+                                      title="Remove employee?"
+                                      onConfirm={() =>
+                                        void handleRemoveEmployee(emp.id)
+                                      }
+                                    >
+                                      <CustomButton
+                                        size="small"
+                                        variant="ghost"
+                                        icon={<Trash2 size={13} />}
+                                      />
+                                    </Popconfirm>
+                                  )}
                                 </div>
                               ))}
                             </div>
@@ -1087,23 +1662,27 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                         />
 
                         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                          <CustomButton
-                            size="middle"
-                            variant="default"
-                            icon={<FolderPlus size={14} />}
-                            onClick={openFolderDrawer}
-                          >
-                            New folder
-                          </CustomButton>
-                          <CustomButton
-                            size="middle"
-                            variant="primary"
-                            icon={<UploadIcon size={14} />}
-                            onClick={openUploadDrawer}
-                            disabled={projectDepts.length === 0 && !projectDept}
-                          >
-                            Upload file
-                          </CustomButton>
+                          {canCreateFolders && (
+                            <CustomButton
+                              size="middle"
+                              variant="default"
+                              icon={<FolderPlus size={14} />}
+                              onClick={() => openFolderDrawer()}
+                            >
+                              New folder
+                            </CustomButton>
+                          )}
+                          {canCreateDoc && (
+                            <CustomButton
+                              size="middle"
+                              variant="primary"
+                              icon={<UploadIcon size={14} />}
+                              onClick={() => openUploadDrawer()}
+                              disabled={!canUploadDoc}
+                            >
+                              Upload file
+                            </CustomButton>
+                          )}
                         </div>
                       </div>
 
@@ -1117,11 +1696,21 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                         </Card>
                       ) : (
                         visibleDeptTree.map((deptNode) => {
-                          const totalDeptFiles =
-                            deptNode.folders.reduce(
-                              (sum, f) => sum + (f.files?.length ?? 0),
-                              0
-                            ) + (deptNode.rootFiles?.length ?? 0);
+                          const deptStats = deptNode.folders.reduce(
+                            (acc, f) => {
+                              const s = countFolderTreeStats(f);
+                              return {
+                                folders: acc.folders + s.folders,
+                                files: acc.files + s.files,
+                              };
+                            },
+                            {
+                              folders: 0,
+                              files: deptNode.rootFiles?.length ?? 0,
+                            }
+                          );
+                          const totalDeptFolders = deptStats.folders;
+                          const totalDeptFiles = deptStats.files;
 
                           return (
                             <Card
@@ -1158,8 +1747,8 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                                 </span>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                   <Tag style={{ borderRadius: 9999, margin: 0 }}>
-                                    {deptNode.folders.length}{' '}
-                                    {deptNode.folders.length === 1
+                                    {totalDeptFolders}{' '}
+                                    {totalDeptFolders === 1
                                       ? 'folder'
                                       : 'folders'}{' '}
                                     · {totalDeptFiles}{' '}
@@ -1168,164 +1757,11 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                                 </div>
                               </div>
 
-                              {/* Expandable Folders List */}
+                              {/* Expandable Folders Tree */}
                               <div style={{ display: 'flex', flexDirection: 'column' }}>
-                                {deptNode.folders.map((folder) => {
-                                  const isExpanded = Boolean(
-                                    expandedFolderIds[folder.folderId]
-                                  );
-                                  const files = folder.files ?? [];
-                                  return (
-                                    <div
-                                      key={folder.folderId}
-                                      style={{
-                                        borderBottom:
-                                          '1px solid var(--border-color-light)',
-                                      }}
-                                    >
-                                      <div
-                                        onClick={() =>
-                                          toggleFolderExpand(folder.folderId)
-                                        }
-                                        style={{
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'space-between',
-                                          padding: '10px 16px',
-                                          cursor: 'pointer',
-                                          backgroundColor: isExpanded
-                                            ? 'var(--bg-soft)'
-                                            : 'transparent',
-                                          transition: 'background-color 0.15s ease',
-                                        }}
-                                      >
-                                        <div
-                                          style={{
-                                            display: 'inline-flex',
-                                            alignItems: 'center',
-                                            gap: 8,
-                                            minWidth: 0,
-                                          }}
-                                        >
-                                          {isExpanded ? (
-                                            <ChevronDown
-                                              size={15}
-                                              color="var(--text-secondary)"
-                                            />
-                                          ) : (
-                                            <ChevronRight
-                                              size={15}
-                                              color="var(--text-secondary)"
-                                            />
-                                          )}
-                                          {isExpanded ? (
-                                            <FolderOpen
-                                              size={16}
-                                              color="var(--color-primary)"
-                                            />
-                                          ) : (
-                                            <Folder
-                                              size={16}
-                                              color="var(--color-primary)"
-                                            />
-                                          )}
-                                          <span
-                                            style={{
-                                              fontWeight: 600,
-                                              color: 'var(--text-heading)',
-                                            }}
-                                          >
-                                            {folder.folderName}
-                                          </span>
-                                          <Tag
-                                            style={{
-                                              borderRadius: 9999,
-                                              margin: 0,
-                                            }}
-                                          >
-                                            {files.length}{' '}
-                                            {files.length === 1 ? 'file' : 'files'}
-                                          </Tag>
-                                        </div>
-
-                                        <div
-                                          style={{
-                                            display: 'inline-flex',
-                                            alignItems: 'center',
-                                            gap: 6,
-                                          }}
-                                          onClick={(e) => e.stopPropagation()}
-                                        >
-                                          <CustomButton
-                                            size="small"
-                                            variant="default"
-                                            icon={<UploadIcon size={12} />}
-                                            onClick={() => {
-                                              uploadForm.setFieldsValue({
-                                                projectDepartmentId:
-                                                  deptNode.projectDepartmentId ||
-                                                  projectDept?.id,
-                                                folderId: folder.folderId,
-                                                documentName: '',
-                                                description: '',
-                                              });
-                                              setFileList([]);
-                                              setUploadDrawerOpen(true);
-                                            }}
-                                          >
-                                            Upload
-                                          </CustomButton>
-                                          <Popconfirm
-                                            title="Delete folder?"
-                                            onConfirm={() =>
-                                              void handleDeleteFolder(
-                                                folder.folderId
-                                              )
-                                            }
-                                          >
-                                            <CustomButton
-                                              size="small"
-                                              variant="ghost"
-                                              icon={<Trash2 size={13} />}
-                                            />
-                                          </Popconfirm>
-                                        </div>
-                                      </div>
-
-                                      {isExpanded && (
-                                        <div
-                                          style={{
-                                            paddingLeft: 24,
-                                            borderTop:
-                                              '1px solid var(--border-color-light)',
-                                            backgroundColor: 'var(--bg-card)',
-                                          }}
-                                        >
-                                          {files.length === 0 ? (
-                                            <div
-                                              style={{
-                                                padding: '14px 16px',
-                                                fontSize: 'var(--font-size-xs)',
-                                                color: 'var(--text-secondary)',
-                                              }}
-                                            >
-                                              No files in this folder yet.
-                                            </div>
-                                          ) : (
-                                            <Table<ProjectDocumentsResponse>
-                                              rowKey="id"
-                                              columns={documentColumns}
-                                              dataSource={files}
-                                              size="small"
-                                              scroll={{ x: 'max-content' }}
-                                              pagination={false}
-                                            />
-                                          )}
-                                        </div>
-                                      )}
-                                    </div>
-                                  );
-                                })}
+                                {deptNode.folders.map((folder) =>
+                                  renderFolderNode(folder, deptNode, 0)
+                                )}
 
                                 {/* Root / Unfiled files in this department */}
                                 {(deptNode.rootFiles?.length ?? 0) > 0 && (
@@ -1440,6 +1876,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
             <Select
               showSearch
               optionFilterProp="label"
+              onChange={() => deptForm.setFieldValue('employeeIds', [])}
               options={departments.map((d) => ({
                 label: `${d.code} · ${d.departmentName}`,
                 value: d.id,
@@ -1450,10 +1887,16 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
             <Select
               mode="multiple"
               optionFilterProp="label"
-              options={allUsers.map((u) => ({
-                label: `${u.firstName} ${u.lastName}`,
-                value: u.id,
-              }))}
+              options={allUsers
+                .filter(
+                  (u) =>
+                    !selectedAssignDeptId ||
+                    u.departmentResponse?.id === selectedAssignDeptId
+                )
+                .map((u) => ({
+                  label: `${u.firstName} ${u.lastName}`,
+                  value: u.id,
+                }))}
             />
           </Form.Item>
         </Form>
@@ -1461,7 +1904,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
 
       {/* Add Employees Drawer */}
       <FloatingDrawer
-        title="Assign employees"
+        title={`Assign employees${activeDeptName ? ` · ${activeDeptName}` : ''}`}
         open={empDrawerOpen}
         onClose={() => setEmpDrawerOpen(false)}
         size={400}
@@ -1497,10 +1940,17 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
             <Select
               mode="multiple"
               optionFilterProp="label"
-              options={allUsers.map((u) => ({
-                label: `${u.firstName} ${u.lastName} (${u.email})`,
-                value: u.id,
-              }))}
+              options={allUsers
+                .filter(
+                  (u) =>
+                    !activeDeptId ||
+                    u.departmentResponse?.id === activeDeptId ||
+                    u.id === activeDeptHeadId
+                )
+                .map((u) => ({
+                  label: `${u.firstName} ${u.lastName} (${u.email})`,
+                  value: u.id,
+                }))}
             />
           </Form.Item>
         </Form>
@@ -1544,7 +1994,13 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
             >
               <Select
                 placeholder="Select department"
-                options={projectDepts.map((pd) => ({
+                disabled={!isAdmin && Boolean(userUploadablePd)}
+                options={(isAdmin
+                  ? projectDepts
+                  : userUploadablePd
+                    ? [userUploadablePd]
+                    : projectDepts
+                ).map((pd) => ({
                   label: pd.departmentInfoResponse?.name || 'Department',
                   value: pd.id,
                 }))}
@@ -1555,11 +2011,20 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
             <Form.Item label="Folder (optional)" name="folderId">
               <Select
                 allowClear
+                showSearch
+                optionFilterProp="label"
                 placeholder="Root (no folder)"
-                options={folders.map((f) => ({
-                  label: `${f.departmentName ? `${f.departmentName} / ` : ''}${f.folderName}`,
-                  value: f.id,
-                }))}
+                options={folders
+                  .filter(
+                    (f) =>
+                      isAdmin ||
+                      !activeDeptId ||
+                      f.departmentId === activeDeptId
+                  )
+                  .map((f) => ({
+                    label: `${f.departmentName ? `${f.departmentName} / ` : ''}${folderPathMap.get(f.id) ?? f.folderName}`,
+                    value: f.id,
+                  }))}
               />
             </Form.Item>
           )}
@@ -1593,7 +2058,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
         title="Create department folder"
         open={folderDrawerOpen}
         onClose={() => setFolderDrawerOpen(false)}
-        size={420}
+        size={440}
         destroyOnHidden
         footer={
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
@@ -1627,6 +2092,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
               showSearch
               optionFilterProp="label"
               placeholder="Select department"
+              onChange={() => folderForm.setFieldValue('parentFolderId', undefined)}
               options={departments.map((d) => ({
                 label: `${d.code} · ${d.departmentName}`,
                 value: d.id,
@@ -1634,11 +2100,81 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
             />
           </Form.Item>
           <Form.Item
+            label="Parent folder (optional)"
+            name="parentFolderId"
+            extra="Leave empty to create at department root, or select an existing folder (e.g. PDF Files) to nest inside it."
+          >
+            <Select
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              placeholder="Department root (top-level folder)"
+              options={folders
+                .filter(
+                  (f) => !selectedFolderDeptId || f.departmentId === selectedFolderDeptId
+                )
+                .map((f) => ({
+                  label: folderPathMap.get(f.id) ?? f.folderName,
+                  value: f.id,
+                }))}
+            />
+          </Form.Item>
+          <Form.Item
             label="Folder name"
             name="folderName"
             rules={[{ required: true, message: 'Enter folder name' }]}
           >
-            <Input placeholder="e.g. P&ID Drawings, Datasheets, QA Reports" />
+            <Input placeholder="e.g. PDF Files, P&ID Drawings, Datasheets" />
+          </Form.Item>
+          <Form.Item
+            label="Inbuilt subfolders (optional)"
+            extra="Create multiple subfolders inside this folder at once."
+            style={{ marginBottom: 12 }}
+          >
+            <Form.List name="subFolders">
+              {(fields, { add, remove }) => (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {fields.map(({ key, name, ...restField }) => (
+                    <div
+                      key={key}
+                      style={{ display: 'flex', alignItems: 'center', gap: 8 }}
+                    >
+                      <Form.Item
+                        {...restField}
+                        name={name}
+                        rules={[
+                          {
+                            validator: (_, val: string) =>
+                              !val || val.trim().length > 0
+                                ? Promise.resolve()
+                                : Promise.reject(new Error('Enter subfolder name or remove row')),
+                          },
+                        ]}
+                        style={{ flex: 1, marginBottom: 0 }}
+                      >
+                        <Input placeholder={`Subfolder ${name + 1} (e.g. Approved, Drafts)`} />
+                      </Form.Item>
+                      <CustomButton
+                        size="small"
+                        variant="ghost"
+                        icon={<Trash2 size={14} />}
+                        onClick={() => remove(name)}
+                      />
+                    </div>
+                  ))}
+                  <CustomButton
+                    htmlType="button"
+                    size="small"
+                    variant="default"
+                    icon={<Plus size={14} />}
+                    onClick={() => add('')}
+                    style={{ alignSelf: 'flex-start' }}
+                  >
+                    Add inbuilt subfolder
+                  </CustomButton>
+                </div>
+              )}
+            </Form.List>
           </Form.Item>
           <Form.Item label="Description" name="description">
             <Input.TextArea rows={2} placeholder="Optional folder notes..." />
@@ -1646,12 +2182,113 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
         </Form>
       </FloatingDrawer>
 
-      {/* New Handover Drawer */}
+      {/* Update Document Drawer (Uploader Only) */}
       <FloatingDrawer
-        title="Create project handover"
+        title="Update document"
+        open={Boolean(editingDoc)}
+        onClose={() => {
+          setEditingDoc(null);
+          setEditFileList([]);
+        }}
+        size={440}
+        destroyOnHidden
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <CustomButton
+              variant="default"
+              onClick={() => {
+                setEditingDoc(null);
+                setEditFileList([]);
+              }}
+            >
+              Cancel
+            </CustomButton>
+            <CustomButton
+              variant="primary"
+              loading={submitting}
+              onClick={() => editDocForm.submit()}
+            >
+              Save changes
+            </CustomButton>
+          </div>
+        }
+      >
+        <Form
+          form={editDocForm}
+          layout="vertical"
+          onFinish={(v) => void handleUpdateDocument(v)}
+        >
+          {folders.length > 0 && (
+            <Form.Item label="Folder (optional)" name="folderId">
+              <Select
+                allowClear
+                showSearch
+                optionFilterProp="label"
+                placeholder="Root (no folder)"
+                options={folders
+                  .filter(
+                    (f) =>
+                      !editingDoc?.departmentId ||
+                      f.departmentId === editingDoc.departmentId
+                  )
+                  .map((f) => ({
+                    label: folderPathMap.get(f.id) ?? f.folderName,
+                    value: f.id,
+                  }))}
+              />
+            </Form.Item>
+          )}
+          <Form.Item
+            label="Document name"
+            name="documentName"
+            rules={[{ required: true, message: 'Enter document name' }]}
+          >
+            <Input />
+          </Form.Item>
+          <Form.Item label="Description" name="description">
+            <Input.TextArea rows={2} placeholder="Optional notes..." />
+          </Form.Item>
+          <Form.Item label="Replace file (optional)">
+            <Upload
+              maxCount={1}
+              fileList={editFileList}
+              beforeUpload={() => false}
+              onChange={({ fileList: next }) => setEditFileList(next)}
+            >
+              <CustomButton icon={<UploadIcon size={14} />}>
+                Select replacement file
+              </CustomButton>
+            </Upload>
+          </Form.Item>
+        </Form>
+      </FloatingDrawer>
+
+      {/* Request Changes Modal (Department Head) */}
+      <Modal
+        title={`Request changes · ${rejectTarget?.documentName ?? ''}`}
+        open={Boolean(rejectTarget)}
+        onCancel={() => {
+          setRejectTarget(null);
+          setRejectComments('');
+        }}
+        onOk={() => void handleConfirmRejectDoc()}
+        okText="Send feedback"
+        confirmLoading={submitting}
+      >
+        <Input.TextArea
+          rows={4}
+          value={rejectComments}
+          onChange={(e) => setRejectComments(e.target.value)}
+          placeholder="Explain what needs to be updated before approval..."
+        />
+      </Modal>
+
+      {/* Transfer Project Drawer */}
+      <FloatingDrawer
+        title="Transfer project to department"
         open={handoverDrawerOpen}
         onClose={() => setHandoverDrawerOpen(false)}
-        size={440}
+        size={460}
         destroyOnHidden
         footer={
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
@@ -1665,41 +2302,109 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
               variant="primary"
               icon={<ArrowRightLeft size={14} />}
               loading={submitting}
+              disabled={!readyToTransfer}
               onClick={() => handoverForm.submit()}
             >
-              Submit handover
+              Transfer project
             </CustomButton>
           </div>
         }
       >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 16 }}>
+          <div
+            style={{
+              padding: '10px 12px',
+              borderRadius: 'var(--radius-sm)',
+              border: '1px solid var(--border-color-light)',
+              backgroundColor: 'var(--bg-soft)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 8,
+            }}
+          >
+            <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-secondary)' }}>
+              Transferring from:
+            </span>
+            <Tag color="processing" style={{ margin: 0 }}>
+              {activeDeptName ?? 'Current department'}
+            </Tag>
+          </div>
+
+          {activeDeptDocs.length === 0 ? (
+            <Alert
+              type="warning"
+              showIcon
+              title="No documents uploaded yet"
+              description={`At least one document in ${activeDeptName ?? 'this department'} must be uploaded and approved before transferring.`}
+            />
+          ) : !readyToTransfer ? (
+            <Alert
+              type="warning"
+              showIcon
+              title="Pending approvals"
+              description={`${unapprovedActiveDocs.length} of ${activeDeptDocs.length} documents in ${activeDeptName ?? 'this department'} are not yet approved by the department head.`}
+            />
+          ) : (
+            <Alert
+              type="success"
+              showIcon
+              title="Ready for transfer"
+              description={`All ${activeDeptDocs.length} documents in ${activeDeptName ?? 'this department'} are approved.`}
+            />
+          )}
+        </div>
+
         <Form
           form={handoverForm}
           layout="vertical"
           onFinish={(v) => void handleCreateHandover(v)}
         >
           <Form.Item
-            label="From project department ID"
-            name="fromProjectDepartmentId"
-            rules={[{ required: true, message: 'Required' }]}
-          >
-            <Input placeholder="Source projectDepartmentId" />
-          </Form.Item>
-          <Form.Item
-            label="To department"
-            name="toProjectDepartmentId"
+            label="Transfer to department"
+            name="toDepartmentId"
             rules={[{ required: true, message: 'Select target department' }]}
           >
             <Select
               showSearch
               optionFilterProp="label"
-              options={departments.map((d) => ({
-                label: `${d.code} · ${d.departmentName}`,
-                value: d.id,
-              }))}
+              placeholder="Select destination department"
+              onChange={() => handoverForm.setFieldValue('toEmployeeIds', [])}
+              options={departments
+                .filter((d) => d.id !== activeDeptId)
+                .map((d) => ({
+                  label: `${d.code} · ${d.departmentName}${
+                    d.departmentHeadName ? ` (Head: ${d.departmentHeadName})` : ''
+                  }`,
+                  value: d.id,
+                }))}
             />
           </Form.Item>
-          <Form.Item label="Remarks" name="remarks">
-            <Input.TextArea rows={3} placeholder="Handover notes..." />
+          <Form.Item
+            label="Assign target department employees (optional)"
+            name="toEmployeeIds"
+            extra="Selected employees (and the target department head) will be able to upload documents next."
+          >
+            <Select
+              mode="multiple"
+              allowClear
+              optionFilterProp="label"
+              placeholder="Select employees in destination department"
+              options={allUsers
+                .filter(
+                  (u) =>
+                    !selectedTransferDeptId ||
+                    u.departmentResponse?.id === selectedTransferDeptId
+                )
+                .map((u) => ({
+                  label: `${u.firstName} ${u.lastName} (${u.email})`,
+                  value: u.id,
+                }))}
+            />
+          </Form.Item>
+          <Form.Item label="Handover remarks" name="remarks">
+            <Input.TextArea rows={3} placeholder="Notes for the receiving department..." />
           </Form.Item>
         </Form>
       </FloatingDrawer>

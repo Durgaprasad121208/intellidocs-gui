@@ -24,6 +24,7 @@ import {
   ExternalLink,
   FileText,
   FolderKanban,
+  Pencil,
   Search,
   Send,
   Trash2,
@@ -41,6 +42,7 @@ import {
   type ProjectDocumentsResponse,
   type ProjectResponse,
 } from '@/lib/api';
+import { usePermissions } from '@/lib/hooks/usePermissions';
 import { notify } from '@/lib/utils/notification';
 
 const STATUS_META: Record<
@@ -48,23 +50,31 @@ const STATUS_META: Record<
   { label: string; color: string }
 > = {
   DRAFT: { label: 'Draft', color: 'default' },
-  PENDING: { label: 'Pending review', color: 'warning' },
+  PENDING: { label: 'Submitted', color: 'processing' },
   APPROVED: { label: 'Approved', color: 'success' },
   CHANGES_REQUESTED: { label: 'Changes requested', color: 'error' },
 };
 
 export default function MyFilesPage() {
+  const { userId, username, isAdmin, can } = usePermissions();
+  const canCreateDoc = can('documents', 'create');
+  const canEditDoc = can('documents', 'edit');
+
   const [companies, setCompanies] = useState<CompanyResponse[]>([]);
-  const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string>('All');
   const [projects, setProjects] = useState<ProjectResponse[]>([]);
   const [selectedProject, setSelectedProject] =
     useState<ProjectResponse | null>(null);
-  const [projectDept, setProjectDept] =
-    useState<ProjectDepartmentResponse | null>(null);
+  const [projectDepts, setProjectDepts] = useState<ProjectDepartmentResponse[]>(
+    []
+  );
   const [files, setFiles] = useState<ProjectDocumentsResponse[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [submittingDocIds, setSubmittingDocIds] = useState<
+    Record<string, boolean>
+  >({});
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -73,22 +83,25 @@ export default function MyFilesPage() {
   const [fileList, setFileList] = useState<UploadFile[]>([]);
   const [form] = Form.useForm<{ documentName: string; description?: string }>();
 
+  const [editingDoc, setEditingDoc] = useState<ProjectDocumentsResponse | null>(
+    null
+  );
+  const [editFileList, setEditFileList] = useState<UploadFile[]>([]);
+  const [editForm] = Form.useForm<{
+    documentName: string;
+    description?: string;
+  }>();
+
   useEffect(() => {
     let active = true;
     companyService
       .getAll()
       .then((res) => {
         if (!active) return;
-        const list = Array.isArray(res?.data) ? res.data : [];
-        setCompanies(list);
-        if (list.length > 0) {
-          setSelectedCompanyId(list[0].id);
-        } else {
-          setLoading(false);
-        }
+        setCompanies(Array.isArray(res?.data) ? res.data : []);
       })
       .catch(() => {
-        if (active) setLoading(false);
+        // Non-blocking
       });
 
     return () => {
@@ -97,10 +110,13 @@ export default function MyFilesPage() {
   }, []);
 
   useEffect(() => {
-    if (!selectedCompanyId) return;
     let active = true;
     projectService
-      .getByCompany(selectedCompanyId, { page: 0, size: 50 })
+      .getAll({
+        page: 0,
+        size: 100,
+        companyId: selectedCompanyId !== 'All' ? selectedCompanyId : undefined,
+      })
       .then((res) => {
         if (!active) return;
         const list = Array.isArray(res?.data?.content) ? res.data.content : [];
@@ -123,26 +139,33 @@ export default function MyFilesPage() {
 
   const loadProjectFiles = useCallback(async (project: ProjectResponse) => {
     setLoading(true);
-    let loadedPd: ProjectDepartmentResponse | null = null;
+    let loadedList: ProjectDepartmentResponse[] = [];
     try {
-      const pdRes = await projectDepartmentService.getByProject(project.id);
-      loadedPd = Array.isArray(pdRes?.data)
-        ? (pdRes.data[0] ?? null)
-        : (pdRes?.data ?? null);
-      setProjectDept(loadedPd);
+      const pdRes = await projectDepartmentService.getAllByProject(project.id);
+      loadedList = Array.isArray(pdRes?.data) ? pdRes.data : [];
+      setProjectDepts(loadedList);
     } catch {
-      setProjectDept(null);
+      try {
+        const pdRes = await projectDepartmentService.getByProject(project.id);
+        const single = Array.isArray(pdRes?.data)
+          ? (pdRes.data[0] ?? null)
+          : (pdRes?.data ?? null);
+        loadedList = single ? [single] : [];
+        setProjectDepts(loadedList);
+      } catch {
+        setProjectDepts([]);
+      }
     }
 
     try {
       const docsRes = await projectDocumentService.getByProject(project.id);
       setFiles(Array.isArray(docsRes?.data) ? docsRes.data : []);
     } catch {
-      if (loadedPd?.departmentInfoResponse?.id) {
+      const fallbackDeptId = loadedList[0]?.departmentInfoResponse?.id;
+      if (fallbackDeptId) {
         try {
-          const deptDocsRes = await projectDocumentService.getByDepartment(
-            loadedPd.departmentInfoResponse.id
-          );
+          const deptDocsRes =
+            await projectDocumentService.getByDepartment(fallbackDeptId);
           setFiles(Array.isArray(deptDocsRes?.data) ? deptDocsRes.data : []);
         } catch {
           setFiles([]);
@@ -154,6 +177,34 @@ export default function MyFilesPage() {
       setLoading(false);
     }
   }, []);
+
+  const activeProjectDept = useMemo(() => {
+    if (!selectedProject) return projectDepts[0] ?? null;
+    if (selectedProject.activeProjectDepartmentId) {
+      const byPd = projectDepts.find(
+        (pd) => pd.id === selectedProject.activeProjectDepartmentId
+      );
+      if (byPd) return byPd;
+    }
+    if (selectedProject.activeDepartmentId) {
+      const byDept = projectDepts.find(
+        (pd) => pd.departmentInfoResponse?.id === selectedProject.activeDepartmentId
+      );
+      if (byDept) return byDept;
+    }
+    return projectDepts[0] ?? null;
+  }, [projectDepts, selectedProject]);
+
+  const userUploadablePd = useMemo(() => {
+    if (isAdmin) return activeProjectDept;
+    if (!userId || !activeProjectDept) return null;
+    const assigned =
+      activeProjectDept.employeeInfoResponse?.some((e) => e.id === userId) ||
+      activeProjectDept.departmentInfoResponse?.departmentHeadId === userId;
+    return assigned ? activeProjectDept : null;
+  }, [activeProjectDept, isAdmin, userId]);
+
+  const canUploadHere = canCreateDoc && Boolean(userUploadablePd);
 
   const filteredProjects = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -179,8 +230,10 @@ export default function MyFilesPage() {
     documentName: string;
     description?: string;
   }) => {
-    if (!projectDept) {
-      notify.warning('This project has no department assigned yet.');
+    if (!userUploadablePd) {
+      notify.warning(
+        'You can only upload when your department is active on this project.'
+      );
       return;
     }
     const rawFile = fileList[0]?.originFileObj;
@@ -191,7 +244,7 @@ export default function MyFilesPage() {
     setSubmitting(true);
     try {
       const uploadRes = await projectDocumentService.upload({
-        projectDepartmentId: projectDept.id,
+        projectDepartmentId: userUploadablePd.id,
         documentName: values.documentName.trim(),
         documentUrl: rawFile,
         description: values.description?.trim() || undefined,
@@ -199,7 +252,7 @@ export default function MyFilesPage() {
       if (uploadRes?.data) {
         setFiles((prev) => [uploadRes.data, ...prev]);
       }
-      notify.success('File uploaded.');
+      notify.success('File uploaded as Draft. Click Submit to send for approval.');
       setUploadOpen(false);
       form.resetFields();
       setFileList([]);
@@ -215,19 +268,59 @@ export default function MyFilesPage() {
     }
   };
 
+  const handleUpdateFile = async (values: {
+    documentName: string;
+    description?: string;
+  }) => {
+    if (!editingDoc) return;
+    setSubmitting(true);
+    try {
+      const rawFile = editFileList[0]?.originFileObj;
+      await projectDocumentService.update(editingDoc.id, {
+        documentName: values.documentName.trim(),
+        description: values.description?.trim() || '',
+        documentUrl: rawFile,
+      });
+      notify.success(`Updated "${values.documentName.trim()}".`);
+      setEditingDoc(null);
+      editForm.resetFields();
+      setEditFileList([]);
+      if (selectedProject) {
+        await loadProjectFiles(selectedProject);
+      }
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to update file'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleSubmitReview = async (doc: ProjectDocumentsResponse) => {
+    if (submittingDocIds[doc.id]) return;
+    setSubmittingDocIds((prev) => ({ ...prev, [doc.id]: true }));
     try {
       const res = await projectDocumentService.submitForReview(doc.id);
-      if (res?.data) {
-        setFiles((prev) =>
-          prev.map((item) => (item.id === doc.id ? res.data : item))
-        );
-      }
-      notify.success(`${doc.documentName} submitted for manager review.`);
+      const updatedDoc: ProjectDocumentsResponse = {
+        ...doc,
+        ...(res?.data ?? {}),
+        reviewStatus: res?.data?.reviewStatus ?? 'PENDING',
+      };
+      setFiles((prev) =>
+        prev.map((item) => (item.id === doc.id ? updatedDoc : item))
+      );
+      notify.success(`${doc.documentName} submitted for department head approval.`);
     } catch (err) {
       notify.error(
         err instanceof Error ? err.message : 'Failed to submit for review'
       );
+    } finally {
+      setSubmittingDocIds((prev) => {
+        const next = { ...prev };
+        delete next[doc.id];
+        return next;
+      });
     }
   };
 
@@ -275,6 +368,12 @@ export default function MyFilesPage() {
         dept ? <Tag style={{ margin: 0 }}>{dept}</Tag> : '—',
     },
     {
+      title: 'Uploaded by',
+      dataIndex: 'uploadedByName',
+      key: 'uploadedByName',
+      render: (val?: string) => val || '—',
+    },
+    {
       title: 'Approval status',
       key: 'reviewStatus',
       render: (_, r) => {
@@ -305,16 +404,23 @@ export default function MyFilesPage() {
       title: 'Actions',
       key: 'actions',
       align: 'right',
-      width: 170,
+      width: 210,
       render: (_, r) => {
         const status = r.reviewStatus ?? 'DRAFT';
+        const isDocOwner = Boolean(
+          (userId && r.uploadedById === userId) ||
+            (username &&
+              r.uploadedByName?.toLowerCase() === username.toLowerCase())
+        );
         return (
           <div style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
-            {(status === 'DRAFT' || status === 'CHANGES_REQUESTED') && (
+            {isDocOwner && (status === 'DRAFT' || status === 'CHANGES_REQUESTED') && (
               <CustomButton
                 size="small"
                 variant="primary"
                 icon={<Send size={12} />}
+                loading={Boolean(submittingDocIds[r.id])}
+                disabled={Boolean(submittingDocIds[r.id])}
                 onClick={() => void handleSubmitReview(r)}
               >
                 Submit
@@ -330,19 +436,38 @@ export default function MyFilesPage() {
                 />
               </Tooltip>
             )}
-            <Popconfirm
-              title="Delete file?"
-              okText="Delete"
-              cancelText="Cancel"
-              okButtonProps={{ danger: true }}
-              onConfirm={() => void handleDelete(r.id)}
-            >
-              <CustomButton
-                size="small"
-                variant="ghost"
-                icon={<Trash2 size={14} />}
-              />
-            </Popconfirm>
+            {isDocOwner && canEditDoc && (
+              <Tooltip title="Update file">
+                <CustomButton
+                  size="small"
+                  variant="ghost"
+                  icon={<Pencil size={14} />}
+                  onClick={() => {
+                    setEditingDoc(r);
+                    editForm.setFieldsValue({
+                      documentName: r.documentName,
+                      description: r.description ?? '',
+                    });
+                    setEditFileList([]);
+                  }}
+                />
+              </Tooltip>
+            )}
+            {isDocOwner && (
+              <Popconfirm
+                title="Delete file?"
+                okText="Delete"
+                cancelText="Cancel"
+                okButtonProps={{ danger: true }}
+                onConfirm={() => void handleDelete(r.id)}
+              >
+                <CustomButton
+                  size="small"
+                  variant="ghost"
+                  icon={<Trash2 size={14} />}
+                />
+              </Popconfirm>
+            )}
           </div>
         );
       },
@@ -383,23 +508,28 @@ export default function MyFilesPage() {
                 margin: '4px 0 0',
               }}
             >
-              Select a project to view, upload, and submit documents for approval.
+              Select an assigned project to view, upload, and submit documents for approval.
             </p>
           </div>
         </div>
 
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <Select
-            size="middle"
-            value={selectedCompanyId || undefined}
-            onChange={(val) => {
-              setSelectedCompanyId(val);
-              setSearch('');
-            }}
-            placeholder="Select company"
-            style={{ minWidth: 220 }}
-            options={companies.map((c) => ({ label: c.name, value: c.id }))}
-          />
+          {companies.length > 1 && (
+            <Select
+              size="middle"
+              value={selectedCompanyId}
+              onChange={(val) => {
+                setSelectedCompanyId(val);
+                setSearch('');
+              }}
+              placeholder="Select company"
+              style={{ minWidth: 220 }}
+              options={[
+                { label: 'All companies', value: 'All' },
+                ...companies.map((c) => ({ label: c.name, value: c.id })),
+              ]}
+            />
+          )}
           <Input
             allowClear
             size="middle"
@@ -417,7 +547,7 @@ export default function MyFilesPage() {
               <EmptyState
                 icon={<FolderKanban size={20} strokeWidth={1.8} />}
                 title="No projects found"
-                description="Select another company or clear your search filter."
+                description="No projects are currently assigned to you."
               />
             </Card>
           ) : (
@@ -523,20 +653,22 @@ export default function MyFilesPage() {
               margin: '4px 0 0',
             }}
           >
-            {projectDept?.departmentInfoResponse?.name
-              ? `Department: ${projectDept.departmentInfoResponse.name}`
+            {activeProjectDept?.departmentInfoResponse?.name
+              ? `Active Department: ${activeProjectDept.departmentInfoResponse.name}`
               : 'No department assigned to this project'}
           </p>
         </div>
 
-        <CustomButton
-          variant="primary"
-          icon={<UploadIcon size={15} />}
-          disabled={!projectDept}
-          onClick={() => setUploadOpen(true)}
-        >
-          Upload file
-        </CustomButton>
+        {canCreateDoc && (
+          <CustomButton
+            variant="primary"
+            icon={<UploadIcon size={15} />}
+            disabled={!canUploadHere}
+            onClick={() => setUploadOpen(true)}
+          >
+            Upload file
+          </CustomButton>
+        )}
       </div>
 
       <Input
@@ -634,6 +766,66 @@ export default function MyFilesPage() {
             >
               <CustomButton icon={<UploadIcon size={14} />}>
                 Select file
+              </CustomButton>
+            </Upload>
+          </Form.Item>
+        </Form>
+      </FloatingDrawer>
+
+      <FloatingDrawer
+        title="Update file"
+        open={Boolean(editingDoc)}
+        onClose={() => {
+          setEditingDoc(null);
+          setEditFileList([]);
+        }}
+        size={420}
+        destroyOnHidden
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <CustomButton
+              variant="default"
+              onClick={() => {
+                setEditingDoc(null);
+                setEditFileList([]);
+              }}
+            >
+              Cancel
+            </CustomButton>
+            <CustomButton
+              variant="primary"
+              loading={submitting}
+              onClick={() => editForm.submit()}
+            >
+              Save changes
+            </CustomButton>
+          </div>
+        }
+      >
+        <Form
+          form={editForm}
+          layout="vertical"
+          onFinish={(v) => void handleUpdateFile(v)}
+        >
+          <Form.Item
+            label="Document name"
+            name="documentName"
+            rules={[{ required: true, message: 'Enter document name' }]}
+          >
+            <Input />
+          </Form.Item>
+          <Form.Item label="Description" name="description">
+            <Input.TextArea rows={2} placeholder="Optional notes..." />
+          </Form.Item>
+          <Form.Item label="Replace file (optional)">
+            <Upload
+              maxCount={1}
+              fileList={editFileList}
+              beforeUpload={() => false}
+              onChange={({ fileList: next }) => setEditFileList(next)}
+            >
+              <CustomButton icon={<UploadIcon size={14} />}>
+                Select replacement file
               </CustomButton>
             </Upload>
           </Form.Item>
