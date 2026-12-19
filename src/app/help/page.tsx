@@ -154,7 +154,7 @@ export default function HelpPage() {
           <li>
             Either click <strong>AI Key</strong> / <strong>Gemini Key</strong> directly inside{' '}
             <strong>AI Doc Studio</strong> or <strong>OCR Archive</strong> for instant demo testing, or add{' '}
-            <code>GEMINI_API_KEY=your_key_here</code> and <code>GEMINI_MODEL=gemini-2.5-flash</code> inside{' '}
+            <code>GEMINI_API_KEY=your_key_here</code> and <code>GEMINI_MODEL=gemini-3-flash-preview</code> inside{' '}
             <code>intellidocs-gui/.env.local</code>.
           </li>
         </ol>

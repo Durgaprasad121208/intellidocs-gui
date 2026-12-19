@@ -91,7 +91,7 @@ const SplitDrawerBody: React.FC<SplitDrawerBodyProps> = ({
   );
 
   const [prompt, setPrompt] = useState('');
-  const [selectedModel, setSelectedModel] = useState('gemini-2.5-flash');
+  const [selectedModel, setSelectedModel] = useState('gemini-3-flash-preview');
   const [viewMode, setViewMode] = useState<'docs' | 'edit' | 'preview'>(() =>
     isImage ? 'preview' : 'docs'
   );
@@ -163,7 +163,7 @@ const SplitDrawerBody: React.FC<SplitDrawerBodyProps> = ({
         {
           url: file.documentUrl,
           fileName: file.fileName,
-          model: 'gemini-2.5-flash',
+          model: 'gemini-3-flash-preview',
         },
         { timeout: 120000, headers: getAiHeaders() }
       )
@@ -607,7 +607,7 @@ const SplitDrawerBody: React.FC<SplitDrawerBodyProps> = ({
           setSessionGeminiKey(sessionKeyInput);
           setKeyModalOpen(false);
           if (sessionKeyInput.trim()) {
-            setSelectedModel('gemini-2.5-flash');
+            setSelectedModel('gemini-3-flash-preview');
             setLocalAssistMode(false);
             notify.success('Gemini API key connected for this browser session.');
           } else {
@@ -618,8 +618,8 @@ const SplitDrawerBody: React.FC<SplitDrawerBodyProps> = ({
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <p style={{ margin: 0, fontSize: 'var(--font-size-sm)', color: 'var(--text-secondary)' }}>
-            Paste your Google AI Studio key (<code>AIza...</code>) to run{' '}
-            <strong>Gemini 2.5 Flash</strong> directly without needing OpenAI credits.
+            Paste your Google Gemini API key to run{' '}
+            <strong>Gemini 3 Flash</strong> &amp; high-end Gemini models directly without needing OpenAI credits.
           </p>
           <Input.Password
             value={sessionKeyInput}

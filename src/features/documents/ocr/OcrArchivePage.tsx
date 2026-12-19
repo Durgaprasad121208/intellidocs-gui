@@ -181,7 +181,7 @@ const LEGACY_SAMPLES: LegacySampleDoc[] = [
         { label: 'QA Stamp', value: 'QA-1998-89 (Signed)' },
       ],
       provider: 'sample-preset',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3-flash-preview',
       ocrUsed: true,
     },
   },
@@ -252,7 +252,7 @@ const LEGACY_SAMPLES: LegacySampleDoc[] = [
         { label: 'Standard', value: 'IEC 61850 / ISO 9001' },
       ],
       provider: 'sample-preset',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3-flash-preview',
       ocrUsed: true,
     },
   },
@@ -265,7 +265,7 @@ export default function OcrArchivePage() {
   const [projectDocs, setProjectDocs] = useState<ProjectDocumentsResponse[]>([]);
   const [selectedDocId, setSelectedDocId] = useState<string | undefined>();
 
-  const [selectedModel, setSelectedModel] = useState('gemini-2.5-flash');
+  const [selectedModel, setSelectedModel] = useState('gemini-3-flash-preview');
   const [previewUrl, setPreviewUrl] = useState<string>(() =>
     svgToDataUrl(LEGACY_SAMPLES[0].svgMarkup)
   );
@@ -907,7 +907,7 @@ export default function OcrArchivePage() {
           setSessionGeminiKey(sessionKeyInput);
           setKeyModalOpen(false);
           if (sessionKeyInput.trim()) {
-            setSelectedModel('gemini-2.5-flash');
+            setSelectedModel('gemini-3-flash-preview');
             notify.success('Gemini API key connected for OCR scanning.');
           } else {
             notify.info('Session Gemini API key cleared.');

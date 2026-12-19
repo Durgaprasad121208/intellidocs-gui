@@ -14,9 +14,10 @@ export type GeminiPart =
   | { inlineData: { mimeType: string; data: string } };
 
 export const LATEST_GEMINI_MODELS = [
-  { label: 'Gemini 2.5 Flash (Latest)', value: 'gemini-2.5-flash' },
-  { label: 'Gemini 2.5 Pro', value: 'gemini-2.5-pro' },
-  { label: 'Gemini 2.0 Flash', value: 'gemini-2.0-flash' },
+  { label: 'Gemini 3 Flash (Latest)', value: 'gemini-3-flash-preview' },
+  { label: 'Gemini 3.1 Pro (High-End)', value: 'gemini-3.1-pro-preview' },
+  { label: 'Gemini 4 Helium (High-End)', value: 'gemini-4-helium' },
+  { label: 'Gemini 3.1 Flash Lite', value: 'gemini-3.1-flash-lite-preview' },
 ] as const;
 
 export const LATEST_OPENAI_MODELS = [
@@ -29,14 +30,28 @@ export const ALL_AI_MODEL_OPTIONS = [
   ...LATEST_OPENAI_MODELS,
 ];
 
-const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+const DEFAULT_GEMINI_MODEL = 'gemini-3-flash-preview';
+const GEMINI_FALLBACK_MODELS = [
+  'gemini-3-flash-preview',
+  'gemini-3.1-flash-lite-preview',
+] as const;
 
 /**
- * Normalizes model IDs so legacy or invalid Gemini model aliases resolve to a supported v1beta model.
+ * Normalizes model IDs so legacy or deprecated Gemini model aliases resolve to a supported v1beta model.
  */
 export function normalizeGeminiModel(model?: string): string {
   const trimmed = (model || '').trim();
-  if (!trimmed || trimmed === 'gemini-3.8-flash' || !trimmed.startsWith('gemini')) {
+  if (!trimmed || !trimmed.startsWith('gemini')) {
+    return DEFAULT_GEMINI_MODEL;
+  }
+  if (trimmed === 'gemini-2.5-pro') {
+    return 'gemini-3.1-pro-preview';
+  }
+  if (
+    trimmed === 'gemini-2.5-flash' ||
+    trimmed === 'gemini-2.0-flash' ||
+    trimmed === 'gemini-3.8-flash'
+  ) {
     return DEFAULT_GEMINI_MODEL;
   }
   return trimmed;
@@ -112,7 +127,7 @@ export function extractAxiosErrorMessage(error: unknown, fallback: string): stri
 }
 
 /**
- * Calls Google Gemini v1beta generateContent endpoint.
+ * Calls Google Gemini v1beta generateContent endpoint with automatic fallback on 404/429/503/timeout.
  */
 export async function callGeminiContent(options: {
   apiKey: string;
@@ -122,42 +137,70 @@ export async function callGeminiContent(options: {
   temperature?: number;
   responseMimeType?: string;
 }): Promise<{ text: string; model: string }> {
-  const model = normalizeGeminiModel(options.model);
-  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(options.apiKey)}`;
+  const primaryModel = normalizeGeminiModel(options.model);
+  const candidateModels = [
+    primaryModel,
+    ...GEMINI_FALLBACK_MODELS.filter((m) => m !== primaryModel),
+  ];
 
-  const generationConfig: Record<string, unknown> = {
-    temperature: options.temperature ?? 0.3,
-    ...(options.responseMimeType ? { responseMimeType: options.responseMimeType } : {}),
-  };
-  if (model.startsWith('gemini-2.5-flash')) {
-    generationConfig.thinkingConfig = { thinkingBudget: 0 };
-  }
+  let lastError: unknown;
 
-  const payload: Record<string, unknown> = {
-    contents: [
-      {
-        role: 'user',
-        parts: options.parts,
-      },
-    ],
-    generationConfig,
-  };
+  for (let i = 0; i < candidateModels.length; i++) {
+    const model = candidateModels[i];
+    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(options.apiKey)}`;
 
-  if (options.systemPrompt) {
-    payload.systemInstruction = {
-      parts: [{ text: options.systemPrompt }],
+    const generationConfig: Record<string, unknown> = {
+      temperature: options.temperature ?? 0.3,
+      ...(options.responseMimeType ? { responseMimeType: options.responseMimeType } : {}),
     };
+    if (model.startsWith('gemini-2.5-flash')) {
+      generationConfig.thinkingConfig = { thinkingBudget: 0 };
+    }
+
+    const payload: Record<string, unknown> = {
+      contents: [
+        {
+          role: 'user',
+          parts: options.parts,
+        },
+      ],
+      generationConfig,
+    };
+
+    if (options.systemPrompt) {
+      payload.systemInstruction = {
+        parts: [{ text: options.systemPrompt }],
+      };
+    }
+
+    try {
+      const res = await axios.post(geminiUrl, payload, { timeout: 45000 });
+      const parts = res.data?.candidates?.[0]?.content?.parts;
+      const text = Array.isArray(parts)
+        ? parts
+            .map((p: { text?: string }) => p?.text || '')
+            .join('')
+            .trim()
+        : '';
+      return { text, model };
+    } catch (err) {
+      lastError = err;
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      const code = (err as { code?: string })?.code;
+      const isRetryable =
+        status === 404 ||
+        status === 429 ||
+        status === 503 ||
+        code === 'ECONNABORTED' ||
+        code === 'ETIMEDOUT';
+
+      if (!isRetryable || i === candidateModels.length - 1) {
+        throw err;
+      }
+    }
   }
 
-  const res = await axios.post(geminiUrl, payload, { timeout: 25000 });
-  const parts = res.data?.candidates?.[0]?.content?.parts;
-  const text = Array.isArray(parts)
-    ? parts
-        .map((p: { text?: string }) => p?.text || '')
-        .join('')
-        .trim()
-    : '';
-  return { text, model };
+  throw lastError;
 }
 
 /**

@@ -118,7 +118,7 @@ export default function AiStudioPage() {
   const [projects, setProjects] = useState<string[]>([]);
   const [project, setProject] = useState('');
   const [template, setTemplate] = useState('General');
-  const [model, setModel] = useState('gemini-2.5-flash');
+  const [model, setModel] = useState('gemini-3-flash-preview');
   const [docTitle, setDocTitle] = useState(
     () => importedInitial?.title || 'Untitled Document'
   );
@@ -157,7 +157,7 @@ export default function AiStudioPage() {
         setAiStatus(data.data);
         if (data.data.recommendedModel) {
           setModel((prev) => {
-            if (prev === 'gemini-2.5-flash' && !data.data!.hasGeminiKey && data.data!.hasOpenAiKey) {
+            if (prev === 'gemini-3-flash-preview' && !data.data!.hasGeminiKey && data.data!.hasOpenAiKey) {
               return data.data!.recommendedModel || 'gpt-4o-mini';
             }
             return prev;
@@ -188,7 +188,7 @@ export default function AiStudioPage() {
         if (data.data.recommendedModel) {
           setModel((prev) => {
             if (
-              prev === 'gemini-2.5-flash' &&
+              prev === 'gemini-3-flash-preview' &&
               !data.data!.hasGeminiKey &&
               data.data!.hasOpenAiKey
             ) {
@@ -960,7 +960,7 @@ export default function AiStudioPage() {
           setSessionGeminiKey(sessionKeyInput);
           setKeyModalOpen(false);
           if (sessionKeyInput.trim()) {
-            setModel('gemini-2.5-flash');
+            setModel('gemini-3-flash-preview');
             notify.success('Gemini API key connected for this browser session.');
           } else {
             notify.info('Session Gemini API key cleared.');
@@ -971,8 +971,9 @@ export default function AiStudioPage() {
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <p style={{ margin: 0, fontSize: 'var(--font-size-sm)', color: 'var(--text-secondary)' }}>
-            Paste your Google Gemini API key (starts with <code>AIza...</code>) to run{' '}
-            <strong>Gemini 2.5 Flash</strong> &amp; <strong>Gemini 2.5 Pro</strong> immediately
+            Paste your Google Gemini API key to run{' '}
+            <strong>Gemini 3 Flash</strong>, <strong>Gemini 3.1 Pro</strong> &amp;{' '}
+            <strong>Gemini 4 Helium</strong> immediately
             across AI Doc Studio and OCR scanning, or set <code>GEMINI_API_KEY</code> in{' '}
             <code>.env.local</code>.
           </p>

@@ -19,7 +19,7 @@ const DEFAULT_SETTINGS: PlatformSettingsValues = {
   defaultStorageLimitGb: 1000,
   auditRetentionDays: 365,
   autoArchiveInactiveDays: 90,
-  defaultAiModel: 'gemini-2.5-pro',
+  defaultAiModel: 'gemini-3-flash-preview',
   monthlyAiDraftQuota: 2500,
   enableAiDocStudioByDefault: true,
 };
@@ -178,8 +178,9 @@ export const SettingsPage: React.FC = () => {
               <Form.Item label="Default AI model" name="defaultAiModel">
                 <Select
                   options={[
-                    { label: 'Gemini 2.5 Pro', value: 'gemini-2.5-pro' },
-                    { label: 'Gemini 2.5 Flash', value: 'gemini-2.5-flash' },
+                    { label: 'Gemini 3 Flash (Latest)', value: 'gemini-3-flash-preview' },
+                    { label: 'Gemini 3.1 Pro (High-End)', value: 'gemini-3.1-pro-preview' },
+                    { label: 'Gemini 4 Helium (High-End)', value: 'gemini-4-helium' },
                   ]}
                 />
               </Form.Item>
