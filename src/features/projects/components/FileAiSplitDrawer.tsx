@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Input, Modal, Segmented, Select, Spin, Switch, Tag } from 'antd';
+import { Input, Modal, Segmented, Select, Spin, Tag } from 'antd';
 import {
   Check,
   ExternalLink,
@@ -12,10 +12,7 @@ import {
 } from 'lucide-react';
 import { CustomButton, FloatingDrawer } from '@/components/ui';
 import { API_ENDPOINTS } from '@/constants/endpoints';
-import {
-  applyLocalDocumentAssist,
-  detectStyleChangeFromPrompt,
-} from '@/lib/ai/localAssist';
+import { detectStyleChangeFromPrompt } from '@/lib/ai/localAssist';
 import { ALL_AI_MODEL_OPTIONS } from '@/lib/ai/openai';
 import {
   getAiHeaders,
@@ -101,7 +98,6 @@ const SplitDrawerBody: React.FC<SplitDrawerBodyProps> = ({
   const [headingColor, setHeadingColor] = useState('#111827');
   const [textColor, setTextColor] = useState('#1f2937');
   const [applyingAi, setApplyingAi] = useState(false);
-  const [localAssistMode, setLocalAssistMode] = useState(false);
   const [keyModalOpen, setKeyModalOpen] = useState(false);
   const [sessionKeyInput, setSessionKeyInput] = useState(() =>
     getSessionGeminiKey()
@@ -187,25 +183,6 @@ const SplitDrawerBody: React.FC<SplitDrawerBodyProps> = ({
     };
   }, [file.documentUrl, file.fileName, setContent]);
 
-  const applyOfflinePrompt = (targetPrompt: string) => {
-    const updated = applyLocalDocumentAssist({
-      prompt: targetPrompt,
-      title: file.fileName,
-      currentDraft: content,
-    });
-    setContent(updated);
-    setHasAiChanges(true);
-    setViewMode('docs');
-    notify.success('Applied Local Assist update.');
-    setMessages((prev) => [
-      ...prev,
-      {
-        role: 'ai',
-        text: `[Local Assist] Applied "${targetPrompt}" to ${file.fileName}. Review the updated document on the left or switch to Edit to customize further.`,
-      },
-    ]);
-  };
-
   const handleApplyPrompt = async (customPrompt?: string) => {
     const activePrompt = (customPrompt ?? prompt).trim();
     if (!activePrompt || applyingAi) return;
@@ -237,11 +214,6 @@ const SplitDrawerBody: React.FC<SplitDrawerBodyProps> = ({
           text: `Updated document ${styleChange.target === 'heading' ? 'heading' : 'content'} color to ${styleChange.color} in Docs View.`,
         },
       ]);
-      return;
-    }
-
-    if (localAssistMode) {
-      applyOfflinePrompt(activePrompt);
       return;
     }
 
@@ -280,7 +252,7 @@ const SplitDrawerBody: React.FC<SplitDrawerBodyProps> = ({
         /credit|quota|billing|key|timeout|exceeded|401|402|429/i.test(errMsg);
       notify.error(
         isBillingOrKeyOrTimeout
-          ? 'Live AI failed/timed out (no Gemini key or OpenAI credits left). Use "Apply Locally" or add a Gemini Key.'
+          ? 'Gemini API failed/timed out or key is missing. Add or update your Gemini Key.'
           : errMsg
       );
       setMessages((prev) => [
@@ -510,23 +482,6 @@ const SplitDrawerBody: React.FC<SplitDrawerBodyProps> = ({
           style={{ width: '100%' }}
         />
 
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            fontSize: 12,
-            color: 'var(--text-secondary)',
-          }}
-        >
-          <span>Local Assist (Offline Demo)</span>
-          <Switch
-            size="small"
-            checked={localAssistMode}
-            onChange={setLocalAssistMode}
-          />
-        </div>
-
         <div className={styles.quickPrompts}>
           {QUICK_PROMPTS.map((qp) => (
             <button
@@ -552,16 +507,6 @@ const SplitDrawerBody: React.FC<SplitDrawerBodyProps> = ({
               <div>{m.text}</div>
               {m.retryPrompt && (
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
-                  <CustomButton
-                    size="small"
-                    variant="primary"
-                    onClick={() => {
-                      setLocalAssistMode(true);
-                      applyOfflinePrompt(m.retryPrompt!);
-                    }}
-                  >
-                    Apply Locally
-                  </CustomButton>
                   <CustomButton
                     size="small"
                     variant="default"
@@ -595,7 +540,7 @@ const SplitDrawerBody: React.FC<SplitDrawerBodyProps> = ({
           icon={<Sparkles size={14} />}
           onClick={() => void handleApplyPrompt()}
         >
-          {localAssistMode ? 'Apply Local Assist' : 'Apply AI change'}
+          Apply AI change
         </CustomButton>
       </div>
 
@@ -608,7 +553,6 @@ const SplitDrawerBody: React.FC<SplitDrawerBodyProps> = ({
           setKeyModalOpen(false);
           if (sessionKeyInput.trim()) {
             setSelectedModel('gemini-3-flash-preview');
-            setLocalAssistMode(false);
             notify.success('Gemini API key connected for this browser session.');
           } else {
             notify.info('Session Gemini API key cleared.');

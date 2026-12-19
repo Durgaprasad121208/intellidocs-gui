@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Input, Modal, Popconfirm, Segmented, Select, Spin, Switch, Tag, Tooltip } from 'antd';
+import { Input, Modal, Popconfirm, Segmented, Select, Spin, Tag, Tooltip } from 'antd';
 import {
   Bold,
   Code2,
@@ -29,7 +29,6 @@ import { CustomButton } from '@/components/ui';
 import { API_ENDPOINTS } from '@/constants/endpoints';
 import { ROUTES } from '@/constants/routes';
 import { ALL_AI_MODEL_OPTIONS } from '@/lib/ai/openai';
-import { applyLocalDocumentAssist } from '@/lib/ai/localAssist';
 import {
   consumeAiStudioImportDraft,
   getAiHeaders,
@@ -97,21 +96,6 @@ function markdownToHtml(title: string, markdown: string): string {
 
 const AI_MODEL_OPTIONS = ALL_AI_MODEL_OPTIONS;
 
-const DEMO_DRAFT_TEMPLATE = `# Functional Design Specification — PLC Hot-Standby Failover
-
-## 1. Purpose & Scope
-This specification defines the redundant Siemens S7-1500H controller architecture, bumpless failover behavior, and Factory Acceptance Test (FAT) acceptance criteria.
-
-## 2. Failover Requirements
-- Primary-to-standby switchover time shall not exceed **50 ms** under full PROFINET I/O load.
-- Process setpoints and latched alarm states must remain synchronized across redundancy fiber links.
-- Loss of sync link must raise an operator diagnostic alarm without tripping safety interlocks.
-
-## 3. FAT Verification Matrix
-- Verify automatic switchover on simulated CPU power loss.
-- Confirm SCADA historian continuity across failover events.
-- Record sign-off from Automation Lead and QA Reviewer.`;
-
 export default function AiStudioPage() {
   const router = useRouter();
   const [importedInitial] = useState(() => consumeAiStudioImportDraft());
@@ -132,7 +116,6 @@ export default function AiStudioPage() {
   const [chatHistory, setChatHistory] = useState<AiChatResponse[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
-  const [localAssistMode, setLocalAssistMode] = useState(false);
 
   const [aiStatus, setAiStatus] = useState<{
     hasGeminiKey: boolean;
@@ -297,19 +280,6 @@ export default function AiStudioPage() {
         setChatHistory((prev) => [...prev, userSaved.data]);
       }
 
-      if (localAssistMode) {
-        const localDraft = applyLocalDocumentAssist({
-          prompt: activePrompt,
-          title: docTitle,
-          currentDraft: mode === 'refine' ? draft : '',
-        });
-        setDraft(localDraft);
-        if (!customPrompt) setPrompt('');
-        notify.success('[Local Demo] Updated document locally.');
-        setGenerating(false);
-        return;
-      }
-
       const { data } = await apiClient.post<{
         data?: { draft?: string; model?: string; provider?: string; fallbackFrom?: string };
       }>(
@@ -366,7 +336,7 @@ export default function AiStudioPage() {
         /credit|quota|billing|key|timeout|exceeded|401|402|429/i.test(errMsg);
       notify.error(
         isBillingOrKeyError
-          ? 'API quota exhausted, timed out, or Gemini key missing. Paste a Gemini Key or enable Local Assist.'
+          ? 'Gemini API quota exhausted, timed out, or key missing. Please check or update your Gemini Key.'
           : errMsg
       );
       if (isBillingOrKeyError) {
@@ -817,24 +787,6 @@ export default function AiStudioPage() {
             </div>
           </div>
 
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              padding: '4px 12px',
-              fontSize: 12,
-              color: 'var(--text-secondary)',
-            }}
-          >
-            <span>Local Assist (Offline Demo Mode)</span>
-            <Switch
-              size="small"
-              checked={localAssistMode}
-              onChange={setLocalAssistMode}
-            />
-          </div>
-
           {/* Chat History Thread */}
           <div ref={chatHistoryRef} className={styles.chatHistory}>
             {historyLoading ? (
@@ -925,17 +877,6 @@ export default function AiStudioPage() {
               }}
             />
             <div className={styles.composerActions}>
-              <CustomButton
-                variant="default"
-                disabled={generating}
-                onClick={() => {
-                  setDocTitle('PLC Hot-Standby Failover FDS');
-                  setDraft(DEMO_DRAFT_TEMPLATE);
-                  notify.info('Sample engineering spec loaded into editor.');
-                }}
-              >
-                Sample
-              </CustomButton>
               <CustomButton
                 variant="ai"
                 fullWidth

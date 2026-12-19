@@ -54,11 +54,11 @@ export async function POST(req: NextRequest) {
   const titleContext = customTitle ? `Document title: "${customTitle}". ` : '';
 
   const systemPrompt = isRefine
-    ? `You are a senior technical documentation assistant for IntelliDocs.
+    ? `You are a senior technical documentation assistant.
 Update and refine the existing ${body.template || 'document'} (${titleContext}${projectContext}) strictly according to the user's instruction.
 Return the complete updated document in clean Markdown with headings (#, ##), numbered sections, and bullet points.`
-    : `You are a senior technical documentation assistant for IntelliDocs.
-Write a comprehensive, well-structured document that directly and specifically addresses the user's prompt. Keep the user's requested topic as the central subject of the entire document—do not substitute generic boilerplate.
+    : `You are a senior technical documentation assistant.
+Write a comprehensive, well-structured document that directly and specifically addresses the user's prompt. Keep the user's requested topic as the central subject of the entire document—do not substitute generic boilerplate or platform overviews.
 Use the "${body.template || 'Technical Specification'}" format as a structural guide where helpful. ${titleContext}${projectContext}
 Return clean Markdown with a clear title (#), headings (##), numbered sections, and concrete, topic-specific details.`;
 
