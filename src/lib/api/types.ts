@@ -3,6 +3,7 @@
  * Matches com.intellidocs.api.dto.*
  */
 
+
 export interface ApiResponse<T> {
   data: T;
   message: string;
