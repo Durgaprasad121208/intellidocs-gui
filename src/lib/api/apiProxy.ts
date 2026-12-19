@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import axios, { type Method } from 'axios';
-import { BACKEND_BASE_URL } from '@/config/env';
+import { BACKEND_BASE_URL, getBackendBaseUrl } from '@/config/env';
 
 export { BACKEND_BASE_URL };
 
@@ -19,9 +19,10 @@ export async function proxyApiRequest(
   { targetPath, responseType = 'json', bodyOverride }: ProxyOptions
 ): Promise<NextResponse> {
   const url = new URL(req.url);
+  const backendBaseUrl = getBackendBaseUrl();
   const backendPathname = (() => {
     try {
-      return new URL(BACKEND_BASE_URL).pathname.replace(/\/+$/, '');
+      return new URL(backendBaseUrl).pathname.replace(/\/+$/, '');
     } catch {
       return '';
     }
@@ -30,7 +31,7 @@ export async function proxyApiRequest(
     backendPathname.startsWith('/api') && targetPath.startsWith('/api/')
       ? targetPath.slice(4)
       : targetPath;
-  const targetUrl = `${BACKEND_BASE_URL}${resolvedTargetPath}${url.search}`;
+  const targetUrl = `${backendBaseUrl}${resolvedTargetPath}${url.search}`;
 
   const headers: Record<string, string> = {};
   req.headers.forEach((value, key) => {
