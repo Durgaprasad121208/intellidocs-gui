@@ -4,9 +4,12 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Input, Modal, Segmented, Select, Spin, Tag } from 'antd';
 import {
   Check,
+  Copy,
+  Download,
   ExternalLink,
   FileText,
   KeyRound,
+  MessageSquareQuote,
   ScanText,
   Sparkles,
 } from 'lucide-react';
@@ -24,6 +27,15 @@ import { notify } from '@/lib/utils/notification';
 import { WordDocumentViewer } from './WordDocumentViewer';
 import styles from './FileAiSplitDrawer.module.css';
 
+export interface SplitDrawerClientRemarks {
+  clientName: string;
+  clientOrganization?: string;
+  clientEmail?: string;
+  status?: string;
+  remarks: string;
+  respondedAt?: string;
+}
+
 export interface SplitDrawerFileTarget {
   fileKey: string;
   fileName: string;
@@ -31,6 +43,7 @@ export interface SplitDrawerFileTarget {
   version: string;
   documentUrl?: string;
   lines: string[];
+  clientRemarks?: SplitDrawerClientRemarks;
 }
 
 export interface FileAiSplitDrawerProps {
@@ -107,7 +120,9 @@ const SplitDrawerBody: React.FC<SplitDrawerBodyProps> = ({
   >(() => [
     {
       role: 'ai',
-      text: `Loaded ${file.fileName} (${file.version}). Run OCR for scanned documents or ask AI to refine sections, summarize, or style headings & content color.`,
+      text: file.clientRemarks?.remarks
+        ? `Loaded ${file.fileName} (${file.version}) along with client remarks from ${file.clientRemarks.clientName}. Click "Address Client Remarks with AI" below to analyze and apply their feedback directly.`
+        : `Loaded ${file.fileName} (${file.version}). Run OCR for scanned documents or ask AI to refine sections, summarize, or style headings & content color.`,
     },
   ]);
 
@@ -227,6 +242,7 @@ const SplitDrawerBody: React.FC<SplitDrawerBodyProps> = ({
           title: file.fileName,
           prompt: activePrompt,
           currentDraft: content,
+          clientRemarks: file.clientRemarks?.remarks,
           mode: 'refine',
           model: selectedModel,
         },
@@ -482,8 +498,82 @@ const SplitDrawerBody: React.FC<SplitDrawerBodyProps> = ({
           style={{ width: '100%' }}
         />
 
+        {file.clientRemarks?.remarks && (
+          <div
+            style={{
+              padding: '10px 12px',
+              borderRadius: 'var(--radius-sm)',
+              border: '1px solid #f59e0b',
+              backgroundColor: '#fffbeb',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 6,
+                flexWrap: 'wrap',
+              }}
+            >
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: '#92400e',
+                }}
+              >
+                <MessageSquareQuote size={14} />
+                Client Remarks · {file.clientRemarks.clientName}
+              </span>
+              <Tag color="warning" style={{ margin: 0, borderRadius: 9999 }}>
+                {file.clientRemarks.status === 'ACCEPTED'
+                  ? 'Accepted'
+                  : 'Remarks Added'}
+              </Tag>
+            </div>
+            <div
+              style={{
+                fontSize: 12,
+                color: '#78350f',
+                whiteSpace: 'pre-wrap',
+                lineHeight: 1.5,
+              }}
+            >
+              {file.clientRemarks.remarks}
+            </div>
+            <CustomButton
+              size="small"
+              variant="ai"
+              icon={<Sparkles size={13} />}
+              disabled={applyingAi}
+              onClick={() =>
+                void handleApplyPrompt(
+                  'Address all client remarks in this document, update the relevant sections clearly, and append a concise Client Remarks Resolution summary.'
+                )
+              }
+            >
+              Address Client Remarks with AI
+            </CustomButton>
+          </div>
+        )}
+
         <div className={styles.quickPrompts}>
-          {QUICK_PROMPTS.map((qp) => (
+          {(file.clientRemarks?.remarks
+            ? [
+                'Address all client remarks in this document',
+                'Summarize client remarks as action items',
+                'Draft a polite client response addressing these remarks',
+                'Improve formatting and clarity',
+              ]
+            : QUICK_PROMPTS
+          ).map((qp) => (
             <button
               key={qp}
               type="button"
@@ -681,7 +771,39 @@ export const FileAiSplitDrawer: React.FC<FileAiSplitDrawerProps> = ({
               ? 'Unsaved AI / OCR changes in document preview'
               : 'Use Run OCR to extract scanned text or ask AI on the right'}
           </span>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <CustomButton
+              variant="default"
+              icon={<Copy size={14} />}
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(currentContent);
+                  notify.success('Updated content copied to clipboard.');
+                } catch {
+                  notify.warning('Could not copy content.');
+                }
+              }}
+            >
+              Copy draft
+            </CustomButton>
+            <CustomButton
+              variant="default"
+              icon={<Download size={14} />}
+              onClick={() => {
+                if (!file) return;
+                const blob = new Blob([currentContent], {
+                  type: 'text/markdown;charset=utf-8',
+                });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${file.fileName.replace(/[^a-z0-9._-]+/gi, '_')}-ai-updated.md`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+            >
+              Download .md
+            </CustomButton>
             <CustomButton variant="default" onClick={onClose}>
               Close
             </CustomButton>

@@ -13,3 +13,5 @@ export { aiChatService } from './services/aiChatService';
 export { documentVersionService } from './services/documentVersionService';
 export { auditLogService } from './services/auditLogService';
 export { projectFolderService } from './services/projectFolderService';
+export { clientService } from './services/clientService';
+export { clientShareService } from './services/clientShareService';

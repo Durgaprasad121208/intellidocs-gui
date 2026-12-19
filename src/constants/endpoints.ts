@@ -105,6 +105,24 @@ export const API_ENDPOINTS = {
   AUDIT_LOGS: {
     BASE: '/audit-logs',
   },
+
+  CLIENTS: {
+    BASE: '/clients',
+    BY_ID: (id: string) => `/clients/${id}`,
+  },
+
+  CLIENT_SHARES: {
+    BASE: '/client-shares',
+    SEND: '/client-shares/send',
+    SEND_FOLDER: '/client-shares/send-folder',
+    BY_PROJECT: (projectId: string) => `/client-shares/project/${projectId}`,
+    BY_DOCUMENT: (documentId: string) => `/client-shares/document/${documentId}`,
+  },
+
+  PUBLIC_CLIENT_DOCUMENTS: {
+    BY_TOKEN: (token: string) => `/public/client-documents/${token}`,
+    FEEDBACK: (token: string) => `/public/client-documents/${token}/feedback`,
+  },
 } as const;
 
 export default API_ENDPOINTS;

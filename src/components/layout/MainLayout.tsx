@@ -30,8 +30,12 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   const authRole = useAppSelector((state) => state.auth.role);
   const activeRole = role ?? authRole ?? SUPER_ADMIN;
 
+  const isPublicRoute =
+    pathname === ROUTES.LOGIN ||
+    Boolean(pathname?.startsWith('/client-review'));
+
   useEffect(() => {
-    if (pathname === ROUTES.LOGIN) return;
+    if (isPublicRoute) return;
     if (typeof window === 'undefined' || !localStorage.getItem(ACCESS_TOKEN_KEY)) {
       return;
     }
@@ -62,9 +66,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     return () => {
       active = false;
     };
-  }, [dispatch, pathname]);
+  }, [dispatch, isPublicRoute]);
 
-  if (pathname === ROUTES.LOGIN) {
+  if (isPublicRoute) {
     return <>{children}</>;
   }
 

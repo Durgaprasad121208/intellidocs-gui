@@ -1,212 +1,242 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
-import { Card, Col, Form, Input, Row, Select, Table, Tag } from 'antd';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Card, Col, Input, Row, Segmented, Spin, Table, Tag, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
   CheckCircle2,
   Clock,
-  Eye,
-  FileCheck2,
-  Plus,
+  Copy,
+  ExternalLink,
+  FileText,
+  Folder,
+  Handshake,
+  MessageSquareQuote,
+  RefreshCw,
   Search,
   Send,
 } from 'lucide-react';
-import { CustomButton, FloatingDrawer } from '@/components/ui';
+import { useRouter } from 'next/navigation';
+import { CustomButton, EmptyState, FloatingDrawer } from '@/components/ui';
+import { ROUTES } from '@/constants/routes';
+import {
+  clientShareService,
+  type ClientDocumentShareResponse,
+  type ClientShareStatus,
+} from '@/lib/api';
 import { notify } from '@/lib/utils/notification';
 
-interface TransmittalRecord {
-  key: string;
-  transmittalNo: string;
-  project: string;
-  clientName: string;
-  recipientEmail: string;
-  documentCount: number;
-  purpose: 'For Approval' | 'For Construction' | 'As-Built Issue' | 'For Information';
-  status: 'Acknowledged' | 'Sent' | 'Pending Sign-off';
-  sentDate: string;
-  notes?: string;
-}
+type FilterStatus = 'ALL' | ClientShareStatus;
 
-const INITIAL_TRANSMITTALS: TransmittalRecord[] = [
-  {
-    key: 'tr-1',
-    transmittalNo: 'TRN-ENGISS-001-04',
-    project: 'ENGISS-001 · NEXSYS',
-    clientName: 'MANTIX Industrial Systems',
-    recipientEmail: 'projects@mantix.io',
-    documentCount: 6,
-    purpose: 'For Approval',
-    status: 'Acknowledged',
-    sentDate: '2026-12-16',
-    notes: 'Includes signed P&ID package, S7-1500 I/O schedule, and FAT checklist.',
-  },
-  {
-    key: 'tr-2',
-    transmittalNo: 'TRN-ENGISS-001-03',
-    project: 'ENGISS-001 · NEXSYS',
-    clientName: 'MANTIX Industrial Systems',
-    recipientEmail: 'qa-leads@mantix.io',
-    documentCount: 4,
-    purpose: 'For Information',
-    status: 'Sent',
-    sentDate: '2026-12-14',
-    notes: 'Preliminary electrical load & panel layout drawings from Design department.',
-  },
-  {
-    key: 'tr-3',
-    transmittalNo: 'TRN-SCADA-012-02',
-    project: 'SCADA-012 · Refinery Telemetry',
-    clientName: 'Apex PetroChem Ltd.',
-    recipientEmail: 'doccontrol@apexpetro.com',
-    documentCount: 9,
-    purpose: 'For Construction',
-    status: 'Pending Sign-off',
-    sentDate: '2026-12-18',
-    notes: 'IFC control cabinet wiring diagrams after Design & QA approval.',
-  },
-];
-
-const STATUS_COLORS: Record<TransmittalRecord['status'], string> = {
-  Acknowledged: 'success',
-  Sent: 'processing',
-  'Pending Sign-off': 'warning',
+const STATUS_META: Record<ClientShareStatus, { label: string; color: string }> = {
+  SENT: { label: 'Awaiting Client', color: 'processing' },
+  ACCEPTED: { label: 'Accepted', color: 'success' },
+  REMARKS_ADDED: { label: 'Remarks Added', color: 'warning' },
 };
 
 export default function TransmittalsPage() {
-  const [rows, setRows] = useState<TransmittalRecord[]>(INITIAL_TRANSMITTALS);
+  const router = useRouter();
+  const [rows, setRows] = useState<ClientDocumentShareResponse[]>([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [previewItem, setPreviewItem] = useState<TransmittalRecord | null>(null);
-  const [form] = Form.useForm<{
-    project: string;
-    clientName: string;
-    recipientEmail: string;
-    documentCount: number;
-    purpose: TransmittalRecord['purpose'];
-    notes?: string;
-  }>();
+  const [statusFilter, setStatusFilter] = useState<FilterStatus>('ALL');
+  const [previewItem, setPreviewItem] =
+    useState<ClientDocumentShareResponse | null>(null);
+
+  const loadShares = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await clientShareService.getAll();
+      setRows(Array.isArray(res?.data) ? res.data : []);
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Failed to load client transmittals'
+      );
+      setRows([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    clientShareService
+      .getAll()
+      .then((res) => {
+        if (!active) return;
+        setRows(Array.isArray(res?.data) ? res.data : []);
+      })
+      .catch((err) => {
+        if (!active) return;
+        notify.error(
+          err instanceof Error
+            ? err.message
+            : 'Failed to load client transmittals'
+        );
+        setRows([]);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter(
-      (r) =>
-        r.transmittalNo.toLowerCase().includes(q) ||
-        r.project.toLowerCase().includes(q) ||
-        r.clientName.toLowerCase().includes(q)
-    );
-  }, [rows, search]);
+    return rows.filter((r) => {
+      if (statusFilter !== 'ALL' && r.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        r.documentName?.toLowerCase().includes(q) ||
+        r.folderName?.toLowerCase().includes(q) ||
+        r.projectName?.toLowerCase().includes(q) ||
+        r.projectCode?.toLowerCase().includes(q) ||
+        r.clientName?.toLowerCase().includes(q) ||
+        r.clientOrganization?.toLowerCase().includes(q) ||
+        r.clientEmail?.toLowerCase().includes(q)
+      );
+    });
+  }, [rows, search, statusFilter]);
 
-  const handleCreate = (values: {
-    project: string;
-    clientName: string;
-    recipientEmail: string;
-    documentCount: number;
-    purpose: TransmittalRecord['purpose'];
-    notes?: string;
-  }) => {
-    const nextNum = String(rows.length + 1).padStart(2, '0');
-    const created: TransmittalRecord = {
-      key: `tr-${Date.now()}`,
-      transmittalNo: `TRN-ENGISS-001-${nextNum}`,
-      project: values.project,
-      clientName: values.clientName,
-      recipientEmail: values.recipientEmail,
-      documentCount: Number(values.documentCount) || 1,
-      purpose: values.purpose,
-      status: 'Sent',
-      sentDate: new Date().toISOString().slice(0, 10),
-      notes: values.notes,
-    };
-    setRows((prev) => [created, ...prev]);
-    setDrawerOpen(false);
-    form.resetFields();
-    notify.success(`Transmittal ${created.transmittalNo} issued to ${created.clientName}.`);
-  };
+  const acceptedCount = rows.filter((r) => r.status === 'ACCEPTED').length;
+  const remarksCount = rows.filter((r) => r.status === 'REMARKS_ADDED').length;
+  const waitingCount = rows.filter((r) => r.status === 'SENT').length;
 
-  const columns: ColumnsType<TransmittalRecord> = [
+  const columns: ColumnsType<ClientDocumentShareResponse> = [
     {
-      title: 'Transmittal #',
-      dataIndex: 'transmittalNo',
-      key: 'transmittalNo',
-      render: (val: string) => <span style={{ fontWeight: 600 }}>{val}</span>,
+      title: 'Document / Folder',
+      key: 'document',
+      render: (_, r) => {
+        const isFolder = r.shareType === 'FOLDER';
+        return (
+          <div>
+            <div style={{ fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              {isFolder ? (
+                <Folder size={14} color="var(--color-primary)" />
+              ) : (
+                <FileText size={14} color="var(--color-primary)" />
+              )}
+              {isFolder ? r.folderName || r.documentName : r.documentName}
+              {isFolder && (
+                <Tag color="processing" style={{ margin: 0, borderRadius: 9999, fontSize: 11 }}>
+                  Folder · {r.items?.length ?? 0} docs
+                </Tag>
+              )}
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+              {r.departmentName || 'Department'} ·{' '}
+              {isFolder ? `${r.items?.length ?? 0} files` : r.documentVersion || 'Rev A'}
+            </div>
+          </div>
+        );
+      },
     },
     {
       title: 'Project',
-      dataIndex: 'project',
       key: 'project',
+      render: (_, r) => (
+        <span>
+          {r.projectCode ? `${r.projectCode} · ` : ''}
+          {r.projectName || '—'}
+        </span>
+      ),
     },
     {
-      title: 'Client & Recipient',
+      title: 'Client & Email',
       key: 'client',
       render: (_, r) => (
         <div>
-          <div style={{ fontWeight: 500 }}>{r.clientName}</div>
+          <div style={{ fontWeight: 500 }}>
+            {r.clientName}
+            {r.clientOrganization ? ` · ${r.clientOrganization}` : ''}
+          </div>
           <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-            {r.recipientEmail}
+            {r.clientEmail}
           </div>
         </div>
       ),
     },
     {
-      title: 'Purpose',
-      dataIndex: 'purpose',
-      key: 'purpose',
-      render: (p: string) => <Tag style={{ margin: 0 }}>{p}</Tag>,
-    },
-    {
-      title: 'Docs',
-      dataIndex: 'documentCount',
-      key: 'documentCount',
-      render: (c: number) => `${c} files`,
-    },
-    {
       title: 'Status',
       dataIndex: 'status',
       key: 'status',
-      render: (st: TransmittalRecord['status']) => (
-        <Tag color={STATUS_COLORS[st]} style={{ borderRadius: 9999, margin: 0 }}>
-          {st}
-        </Tag>
-      ),
+      render: (st: ClientShareStatus) => {
+        const meta = STATUS_META[st] ?? STATUS_META.SENT;
+        return (
+          <Tag color={meta.color} style={{ borderRadius: 9999, margin: 0 }}>
+            {meta.label}
+          </Tag>
+        );
+      },
     },
     {
-      title: 'Issued',
-      dataIndex: 'sentDate',
-      key: 'sentDate',
+      title: 'Remarks',
+      dataIndex: 'clientRemarks',
+      key: 'clientRemarks',
+      render: (val?: string) =>
+        val ? (
+          <Tooltip title={val}>
+            <span
+              style={{
+                display: 'inline-block',
+                maxWidth: 220,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {val}
+            </span>
+          </Tooltip>
+        ) : (
+          <span style={{ color: 'var(--text-muted)' }}>—</span>
+        ),
+    },
+    {
+      title: 'Sent On',
+      dataIndex: 'sentAt',
+      key: 'sentAt',
+      render: (val?: string) =>
+        val ? new Date(val).toLocaleDateString() : '—',
     },
     {
       title: 'Actions',
       key: 'actions',
       align: 'right',
       render: (_, r) => (
-        <div style={{ display: 'inline-flex', gap: 6 }}>
-          <CustomButton
-            size="small"
-            variant="ghost"
-            icon={<Eye size={13} />}
-            onClick={() => setPreviewItem(r)}
-          >
-            Cover Sheet
-          </CustomButton>
-          {r.status !== 'Acknowledged' && (
+        <div style={{ display: 'inline-flex', gap: 4 }}>
+          <Tooltip title="Copy public client link">
             <CustomButton
               size="small"
-              variant="default"
-              icon={<CheckCircle2 size={13} />}
-              onClick={() => {
-                setRows((prev) =>
-                  prev.map((row) =>
-                    row.key === r.key ? { ...row, status: 'Acknowledged' } : row
-                  )
-                );
-                notify.success(`Marked ${r.transmittalNo} as acknowledged by client.`);
+              variant="ghost"
+              icon={<Copy size={13} />}
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(r.shareUrl);
+                  notify.success('Public link copied.');
+                } catch {
+                  notify.warning('Could not copy link.');
+                }
               }}
-            >
-              Acknowledge
-            </CustomButton>
-          )}
+            />
+          </Tooltip>
+          <Tooltip title="Open public review screen">
+            <CustomButton
+              size="small"
+              variant="ghost"
+              icon={<ExternalLink size={13} />}
+              onClick={() => window.open(r.shareUrl, '_blank')}
+            />
+          </Tooltip>
+          <CustomButton
+            size="small"
+            variant="default"
+            onClick={() => setPreviewItem(r)}
+          >
+            Details
+          </CustomButton>
         </div>
       ),
     },
@@ -214,145 +244,321 @@ export default function TransmittalsPage() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 12,
+        }}
+      >
         <div>
-          <h1 style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 600, margin: 0 }}>
+          <h1
+            style={{
+              fontSize: 'var(--font-size-2xl)',
+              fontWeight: 600,
+              margin: 0,
+            }}
+          >
             Client Transmittals
           </h1>
-          <p style={{ fontSize: 'var(--font-size-md)', color: 'var(--text-secondary)', margin: '4px 0 0' }}>
-            Issue approved deliverable packages to external clients with full transmittal cover sheets &amp; sign-off tracking.
+          <p
+            style={{
+              fontSize: 'var(--font-size-md)',
+              color: 'var(--text-secondary)',
+              margin: '4px 0 0',
+            }}
+          >
+            Track documents shared via public client links, acceptances, and
+            client remarks across projects.
           </p>
         </div>
-        <CustomButton
-          variant="primary"
-          icon={<Plus size={15} />}
-          onClick={() => setDrawerOpen(true)}
-        >
-          New transmittal
-        </CustomButton>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <CustomButton
+            variant="default"
+            icon={<RefreshCw size={14} />}
+            loading={loading}
+            onClick={() => void loadShares()}
+          >
+            Refresh
+          </CustomButton>
+          <CustomButton
+            variant="primary"
+            icon={<Handshake size={15} />}
+            onClick={() => router.push(ROUTES.CLIENTS)}
+          >
+            Manage Clients
+          </CustomButton>
+        </div>
       </div>
 
       <Row gutter={[16, 16]}>
-        <Col xs={24} sm={8}>
-          <Card style={{ borderRadius: 'var(--radius-sm)', borderColor: 'var(--border-color)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-size-sm)' }}>Total Transmittals</span>
-              <Send size={16} color="var(--color-primary)" />
+        <Col xs={24} sm={6}>
+          <Card
+            style={{
+              borderRadius: 'var(--radius-sm)',
+              borderColor: 'var(--border-color)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ color: 'var(--text-secondary)', fontSize: 12 }}>
+                Total Shared
+              </span>
+              <Send size={15} color="var(--color-primary)" />
             </div>
-            <div style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 700, marginTop: 6 }}>{rows.length}</div>
-          </Card>
-        </Col>
-        <Col xs={24} sm={8}>
-          <Card style={{ borderRadius: 'var(--radius-sm)', borderColor: 'var(--border-color)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-size-sm)' }}>Client Acknowledged</span>
-              <FileCheck2 size={16} color="#16a34a" />
-            </div>
-            <div style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 700, marginTop: 6 }}>
-              {rows.filter((r) => r.status === 'Acknowledged').length}
+            <div style={{ fontSize: 22, fontWeight: 700, marginTop: 6 }}>
+              {rows.length}
             </div>
           </Card>
         </Col>
-        <Col xs={24} sm={8}>
-          <Card style={{ borderRadius: 'var(--radius-sm)', borderColor: 'var(--border-color)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-size-sm)' }}>Awaiting Receipt</span>
-              <Clock size={16} color="#d97706" />
+        <Col xs={24} sm={6}>
+          <Card
+            style={{
+              borderRadius: 'var(--radius-sm)',
+              borderColor: 'var(--border-color)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ color: 'var(--text-secondary)', fontSize: 12 }}>
+                Accepted
+              </span>
+              <CheckCircle2 size={15} color="#16a34a" />
             </div>
-            <div style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 700, marginTop: 6 }}>
-              {rows.filter((r) => r.status !== 'Acknowledged').length}
+            <div style={{ fontSize: 22, fontWeight: 700, marginTop: 6 }}>
+              {acceptedCount}
+            </div>
+          </Card>
+        </Col>
+        <Col xs={24} sm={6}>
+          <Card
+            style={{
+              borderRadius: 'var(--radius-sm)',
+              borderColor: 'var(--border-color)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ color: 'var(--text-secondary)', fontSize: 12 }}>
+                With Remarks
+              </span>
+              <MessageSquareQuote size={15} color="#d97706" />
+            </div>
+            <div style={{ fontSize: 22, fontWeight: 700, marginTop: 6 }}>
+              {remarksCount}
+            </div>
+          </Card>
+        </Col>
+        <Col xs={24} sm={6}>
+          <Card
+            style={{
+              borderRadius: 'var(--radius-sm)',
+              borderColor: 'var(--border-color)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ color: 'var(--text-secondary)', fontSize: 12 }}>
+                Awaiting Reply
+              </span>
+              <Clock size={15} color="#2563eb" />
+            </div>
+            <div style={{ fontSize: 22, fontWeight: 700, marginTop: 6 }}>
+              {waitingCount}
             </div>
           </Card>
         </Col>
       </Row>
 
-      <Card style={{ borderRadius: 'var(--radius-sm)', borderColor: 'var(--border-color)' }} styles={{ body: { padding: 14 } }}>
-        <div style={{ marginBottom: 12, maxWidth: 320 }}>
+      <Card
+        style={{
+          borderRadius: 'var(--radius-sm)',
+          borderColor: 'var(--border-color)',
+        }}
+        styles={{ body: { padding: 14 } }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 10,
+            marginBottom: 12,
+          }}
+        >
           <Input
             allowClear
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             prefix={<Search size={14} color="var(--text-secondary)" />}
-            placeholder="Search transmittal #, project, or client..."
+            placeholder="Search document, project, or client..."
+            style={{ maxWidth: 320 }}
+          />
+          <Segmented<FilterStatus>
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={[
+              { label: 'All', value: 'ALL' },
+              { label: 'Awaiting', value: 'SENT' },
+              { label: 'Accepted', value: 'ACCEPTED' },
+              { label: 'Remarks', value: 'REMARKS_ADDED' },
+            ]}
           />
         </div>
-        <Table<TransmittalRecord>
-          rowKey="key"
-          columns={columns}
-          dataSource={filtered}
-          pagination={{ pageSize: 10 }}
-          scroll={{ x: 'max-content' }}
-        />
+
+        <Spin spinning={loading}>
+          {filtered.length === 0 && !loading ? (
+            <EmptyState
+              icon={<Send size={20} strokeWidth={1.8} />}
+              title="No client shares found"
+              description="Open a project or review queue and click 'Send to client' on a document or folder to generate a public review link."
+            />
+          ) : (
+            <Table<ClientDocumentShareResponse>
+              rowKey="id"
+              columns={columns}
+              dataSource={filtered}
+              pagination={{ pageSize: 10 }}
+              scroll={{ x: 'max-content' }}
+            />
+          )}
+        </Spin>
       </Card>
 
       <FloatingDrawer
-        title="Create Client Transmittal"
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        footer={
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <CustomButton variant="default" onClick={() => setDrawerOpen(false)}>
-              Cancel
-            </CustomButton>
-            <CustomButton variant="primary" onClick={() => form.submit()}>
-              Issue Transmittal
-            </CustomButton>
-          </div>
-        }
-      >
-        <Form
-          form={form}
-          layout="vertical"
-          initialValues={{ documentCount: 4, purpose: 'For Approval' }}
-          onFinish={handleCreate}
-        >
-          <Form.Item name="project" label="Project" rules={[{ required: true, message: 'Enter project name' }]}>
-            <Input placeholder="e.g. ENGISS-001 · NEXSYS" />
-          </Form.Item>
-          <Form.Item name="clientName" label="Client organisation" rules={[{ required: true, message: 'Enter client name' }]}>
-            <Input placeholder="e.g. MANTIX Industrial Systems" />
-          </Form.Item>
-          <Form.Item name="recipientEmail" label="Recipient email" rules={[{ required: true, type: 'email', message: 'Enter valid email' }]}>
-            <Input placeholder="doccontrol@client.com" />
-          </Form.Item>
-          <Form.Item name="purpose" label="Issue purpose" rules={[{ required: true }]}>
-            <Select
-              options={[
-                { label: 'For Approval', value: 'For Approval' },
-                { label: 'For Construction', value: 'For Construction' },
-                { label: 'As-Built Issue', value: 'As-Built Issue' },
-                { label: 'For Information', value: 'For Information' },
-              ]}
-            />
-          </Form.Item>
-          <Form.Item name="documentCount" label="Included approved documents">
-            <Input type="number" min={1} />
-          </Form.Item>
-          <Form.Item name="notes" label="Cover sheet notes">
-            <Input.TextArea rows={3} placeholder="Transmittal remarks and revision summary..." />
-          </Form.Item>
-        </Form>
-      </FloatingDrawer>
-
-      <FloatingDrawer
-        title={previewItem ? `Transmittal Cover Sheet · ${previewItem.transmittalNo}` : 'Cover Sheet'}
+        title={previewItem ? `Client Share · ${previewItem.documentName}` : 'Share Details'}
         open={Boolean(previewItem)}
         onClose={() => setPreviewItem(null)}
-        size={560}
+        size={520}
       >
         {previewItem && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <Tag color={STATUS_COLORS[previewItem.status]} style={{ alignSelf: 'flex-start', borderRadius: 9999 }}>
-              {previewItem.status}
+            <Tag
+              color={(STATUS_META[previewItem.status] ?? STATUS_META.SENT).color}
+              style={{ alignSelf: 'flex-start', borderRadius: 9999 }}
+            >
+              {(STATUS_META[previewItem.status] ?? STATUS_META.SENT).label}
             </Tag>
-            <div><strong>Project:</strong> {previewItem.project}</div>
-            <div><strong>Client:</strong> {previewItem.clientName} ({previewItem.recipientEmail})</div>
-            <div><strong>Issue Purpose:</strong> {previewItem.purpose}</div>
-            <div><strong>Package Size:</strong> {previewItem.documentCount} approved deliverables</div>
-            <div><strong>Issued On:</strong> {previewItem.sentDate}</div>
-            <Card size="small" title="Cover Sheet Notes">
-              {previewItem.notes || 'Standard approved engineering transmittal package.'}
+            <div>
+              <strong>Project:</strong>{' '}
+              {previewItem.projectCode ? `${previewItem.projectCode} · ` : ''}
+              {previewItem.projectName || '—'}
+            </div>
+            <div>
+              <strong>Document:</strong> {previewItem.documentName} (
+              {previewItem.documentVersion || 'Rev A'})
+            </div>
+            <div>
+              <strong>Client:</strong> {previewItem.clientName}
+              {previewItem.clientOrganization
+                ? ` · ${previewItem.clientOrganization}`
+                : ''}{' '}
+              ({previewItem.clientEmail})
+            </div>
+            <div>
+              <strong>Sent By:</strong> {previewItem.sentByName || '—'} on{' '}
+              {previewItem.sentAt
+                ? new Date(previewItem.sentAt).toLocaleString()
+                : '—'}
+            </div>
+            {previewItem.sentMessage && (
+              <Card size="small" title="Cover Message">
+                {previewItem.sentMessage}
+              </Card>
+            )}
+            {previewItem.shareType === 'FOLDER' &&
+              Array.isArray(previewItem.items) &&
+              previewItem.items.length > 0 ? (
+              <Card
+                size="small"
+                title={`Documents in Folder (${previewItem.items.length})`}
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {previewItem.items.map((item) => (
+                    <div
+                      key={item.documentId}
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: 6,
+                        border: '1px solid var(--border-color-light)',
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 6,
+                        }}
+                      >
+                        <span style={{ fontWeight: 600, fontSize: 13 }}>
+                          {item.documentName}
+                        </span>
+                        <Tag
+                          color={(STATUS_META[item.status] ?? STATUS_META.SENT).color}
+                          style={{ margin: 0, borderRadius: 9999, fontSize: 11 }}
+                        >
+                          {(STATUS_META[item.status] ?? STATUS_META.SENT).label}
+                        </Tag>
+                      </div>
+                      {item.clientRemarks && (
+                        <div
+                          style={{
+                            marginTop: 4,
+                            fontSize: 12,
+                            color: 'var(--text-secondary)',
+                            whiteSpace: 'pre-wrap',
+                          }}
+                        >
+                          {item.clientRemarks}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            ) : (
+              <Card size="small" title="Client Remarks">
+                {previewItem.clientRemarks || 'No remarks submitted yet.'}
+              </Card>
+            )}
+            <Card size="small" title="Public Review Link">
+              <Input.TextArea
+                readOnly
+                autoSize={{ minRows: 2, maxRows: 4 }}
+                value={previewItem.shareUrl}
+              />
+              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                <CustomButton
+                  size="small"
+                  variant="primary"
+                  icon={<Copy size={13} />}
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(previewItem.shareUrl);
+                    notify.success('Public link copied.');
+                  }}
+                >
+                  Copy Link
+                </CustomButton>
+                <CustomButton
+                  size="small"
+                  variant="default"
+                  icon={<ExternalLink size={13} />}
+                  onClick={() => window.open(previewItem.shareUrl, '_blank')}
+                >
+                  Open Page
+                </CustomButton>
+              </div>
             </Card>
+            {previewItem.projectId && (
+              <CustomButton
+                variant="default"
+                onClick={() =>
+                  router.push(ROUTES.PROJECTS.DETAIL(previewItem.projectId!))
+                }
+              >
+                Open Project
+              </CustomButton>
+            )}
           </div>
         )}
       </FloatingDrawer>

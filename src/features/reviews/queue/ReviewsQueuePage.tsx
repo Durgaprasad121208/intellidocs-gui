@@ -16,10 +16,12 @@ import {
   Check,
   ClipboardCheck,
   ExternalLink,
+  Mail,
   RefreshCw,
   X,
 } from 'lucide-react';
 import { CustomButton, EmptyState } from '@/components/ui';
+import { SendToClientDrawer } from '@/features/projects/components/SendToClientDrawer';
 import {
   projectDocumentService,
   type DocumentReviewStatus,
@@ -50,6 +52,8 @@ export default function ReviewsQueuePage() {
   const [rejectTarget, setRejectTarget] =
     useState<ProjectDocumentsResponse | null>(null);
   const [rejectComments, setRejectComments] = useState('');
+  const [sendClientTarget, setSendClientTarget] =
+    useState<ProjectDocumentsResponse | null>(null);
 
   const loadReviews = useCallback(async () => {
     setLoading(true);
@@ -222,6 +226,18 @@ export default function ReviewsQueuePage() {
                 />
               </Tooltip>
             )}
+            {(isAdmin || isDepartmentHead(r.departmentId)) && (
+              <Tooltip title="Send document to client">
+                <CustomButton
+                  size="small"
+                  variant="default"
+                  icon={<Mail size={13} />}
+                  onClick={() => setSendClientTarget(r)}
+                >
+                  Send to client
+                </CustomButton>
+              </Tooltip>
+            )}
             {status === 'PENDING' && (isAdmin || isDepartmentHead(r.departmentId)) && (
               <>
                 <CustomButton
@@ -356,6 +372,15 @@ export default function ReviewsQueuePage() {
           placeholder="Explain what needs to be updated before approval..."
         />
       </Modal>
+
+      <SendToClientDrawer
+        open={Boolean(sendClientTarget)}
+        document={sendClientTarget}
+        onClose={() => setSendClientTarget(null)}
+        onSent={() => {
+          void loadReviews();
+        }}
+      />
     </div>
   );
 }
