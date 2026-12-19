@@ -210,6 +210,16 @@ export const superAdminMenuSections: MenuSection[] = [
         icon: icon(FolderKanban),
       },
       {
+        key: ROUTES.CLIENTS,
+        label: 'Clients',
+        icon: icon(Handshake),
+      },
+      {
+        key: ROUTES.TRANSMITTALS,
+        label: 'Client transmittals',
+        icon: icon(Send),
+      },
+      {
         key: ROUTES.DEPT_MANAGER.HANDOFFS,
         label: 'Handoff inbox',
         icon: icon(Inbox),
@@ -331,6 +341,16 @@ export const orgAdminMenuSections: MenuSection[] = [
         icon: icon(FolderKanban),
       },
       {
+        key: ROUTES.CLIENTS,
+        label: 'Clients',
+        icon: icon(Handshake),
+      },
+      {
+        key: ROUTES.TRANSMITTALS,
+        label: 'Client transmittals',
+        icon: icon(Send),
+      },
+      {
         key: ROUTES.DOCUMENTS.OCR,
         label: 'OCR Archive',
         icon: icon(ScanText),
@@ -417,9 +437,9 @@ export const deptManagerMenuSections: MenuSection[] = [
         icon: icon(Send),
       },
       {
-        key: '/ocr',
-        label: 'OCR Archive',
-        icon: icon(ScanText),
+        key: ROUTES.CLIENTS,
+        label: 'Clients',
+        icon: icon(Handshake),
       },
     ],
   },
@@ -529,6 +549,11 @@ export const reviewerMenuSections: MenuSection[] = [
         icon: icon(Send),
       },
       {
+        key: ROUTES.CLIENTS,
+        label: 'Clients',
+        icon: icon(Handshake),
+      },
+      {
         key: '/ocr',
         label: 'OCR Archive',
         icon: icon(ScanText),
@@ -592,6 +617,16 @@ export const getMenuSectionsForRole = (
             key: ROUTES.DEPT_MANAGER.HANDOFFS,
             label: 'Handoff inbox',
             icon: icon(Inbox),
+          },
+          {
+            key: ROUTES.CLIENTS,
+            label: 'Clients',
+            icon: icon(Handshake),
+          },
+          {
+            key: ROUTES.TRANSMITTALS,
+            label: 'Client transmittals',
+            icon: icon(Send),
           },
         ],
       },

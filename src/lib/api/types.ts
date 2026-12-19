@@ -3,6 +3,7 @@
  * Matches com.intellidocs.api.dto.*
  */
 
+
 export interface ApiResponse<T> {
   data: T;
   message: string;
@@ -302,6 +303,13 @@ export interface ProjectDocumentsResponse {
   submittedAt?: string;
   reviewedAt?: string;
   createdAt?: string;
+  clientShareStatus?: ClientShareStatus;
+  lastClientName?: string;
+  lastClientEmail?: string;
+  lastClientRemarks?: string;
+  lastSentToClientAt?: string;
+  lastClientRespondedAt?: string;
+  lastClientShareUrl?: string;
 }
 
 /* ==========================================================================
@@ -445,4 +453,131 @@ export interface ProjectDepartmentTreeResponse {
   projectDepartmentId?: string;
   folders: FolderWithFiles[];
   rootFiles: ProjectDocumentsResponse[];
+}
+
+/* ==========================================================================
+   Clients & External Document Sharing
+   ========================================================================== */
+export type ClientStatus = 'ACTIVE' | 'INACTIVE';
+
+export interface ClientRequest {
+  name: string;
+  organizationName?: string;
+  email: string;
+  phone?: string;
+  address?: string;
+  notes?: string;
+  status?: ClientStatus;
+  companyId?: string;
+}
+
+export interface ClientResponse {
+  id: string;
+  name: string;
+  organizationName?: string;
+  email: string;
+  phone?: string;
+  address?: string;
+  notes?: string;
+  status: ClientStatus;
+  companyId?: string;
+  companyName?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export type ClientShareStatus = 'SENT' | 'ACCEPTED' | 'REMARKS_ADDED';
+export type ClientShareType = 'DOCUMENT' | 'FOLDER';
+
+export interface ClientShareDocumentItem {
+  documentId: string;
+  documentName: string;
+  documentVersion?: string;
+  documentUrl?: string;
+  documentDescription?: string;
+  folderId?: string;
+  folderName?: string;
+  status: ClientShareStatus;
+  clientRemarks?: string;
+  respondedAt?: string;
+}
+
+export interface SendToClientRequest {
+  documentId: string;
+  clientId: string;
+  message?: string;
+  frontendBaseUrl?: string;
+}
+
+export interface SendFolderToClientRequest {
+  folderId: string;
+  clientId: string;
+  message?: string;
+  frontendBaseUrl?: string;
+  includeSubfolders?: boolean;
+}
+
+export interface ClientDocumentShareResponse {
+  id: string;
+  shareToken: string;
+  shareUrl: string;
+  shareType?: ClientShareType;
+  folderId?: string;
+  folderName?: string;
+  items?: ClientShareDocumentItem[];
+  documentId?: string;
+  documentName: string;
+  documentVersion?: string;
+  documentUrl?: string;
+  projectId?: string;
+  projectCode?: string;
+  projectName?: string;
+  departmentId?: string;
+  departmentName?: string;
+  clientId: string;
+  clientName: string;
+  clientOrganization?: string;
+  clientEmail: string;
+  sentById?: string;
+  sentByName?: string;
+  sentMessage?: string;
+  status: ClientShareStatus;
+  clientRemarks?: string;
+  sentAt?: string;
+  respondedAt?: string;
+  expiresAt?: string;
+  emailSent?: boolean;
+}
+
+export interface PublicClientDocumentResponse {
+  shareToken: string;
+  shareType?: ClientShareType;
+  folderId?: string;
+  folderName?: string;
+  items?: ClientShareDocumentItem[];
+  documentName: string;
+  documentVersion?: string;
+  documentUrl?: string;
+  documentDescription?: string;
+  projectName?: string;
+  projectCode?: string;
+  departmentName?: string;
+  companyName?: string;
+  clientName: string;
+  clientOrganization?: string;
+  clientEmail: string;
+  sentByName?: string;
+  sentMessage?: string;
+  status: ClientShareStatus;
+  clientRemarks?: string;
+  sentAt?: string;
+  respondedAt?: string;
+  expiresAt?: string;
+  expired?: boolean;
+}
+
+export interface ClientDocumentFeedbackRequest {
+  documentId?: string;
+  action: 'ACCEPT' | 'REMARKS';
+  remarks?: string;
 }

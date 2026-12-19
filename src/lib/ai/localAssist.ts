@@ -127,6 +127,7 @@ export function applyLocalDocumentAssist(options: {
   prompt: string;
   title: string;
   currentDraft?: string;
+  clientRemarks?: string;
 }): string {
   const rawPrompt = options.prompt.trim();
   const promptLower = rawPrompt.toLowerCase();
@@ -215,6 +216,18 @@ Structured engineering specification drafted locally for **${rawPrompt}**.
         return line;
       })
       .join('\n\n');
+  }
+
+  if (options.clientRemarks?.trim() && /remark|client|feedback|address/i.test(promptLower)) {
+    const remarkLines = options.clientRemarks
+      .trim()
+      .split(/\n|(?<=[.!?])\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const checklist = remarkLines
+      .map((line, i) => `- **[Remark ${i + 1}]** ${line}\n  - *AI Action:* Review and incorporate this adjustment directly in the relevant section of **${options.title}**.`)
+      .join('\n');
+    return `${base}\n\n## Client Remarks Resolution\n- **Requested Task:** ${rawPrompt}\n\n### Items to Address\n${checklist}\n\n### Next Step\n- Verify each addressed item in Docs View, save as a new revision, submit for department head approval, and re-send to the client.`;
   }
 
   // General content revision when user asks to change/update content in document

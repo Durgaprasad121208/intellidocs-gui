@@ -29,12 +29,15 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Copy,
   ExternalLink,
   FileText,
   Folder,
   FolderKanban,
   FolderOpen,
   FolderPlus,
+  Mail,
+  MessageSquareQuote,
   Pencil,
   Plus,
   RefreshCw,
@@ -50,6 +53,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { CustomButton, EmptyState, FloatingDrawer } from '@/components/ui';
 import {
+  clientShareService,
   departmentService,
   projectDepartmentService,
   projectDocumentService,
@@ -57,6 +61,8 @@ import {
   projectHandoverService,
   projectService,
   userService,
+  type ClientDocumentShareResponse,
+  type ClientShareStatus,
   type DepartmentResponse,
   type DocumentReviewStatus,
   type EmployeeInfoResponse,
@@ -77,6 +83,10 @@ import {
   FileAiSplitDrawer,
   type SplitDrawerFileTarget,
 } from './components/FileAiSplitDrawer';
+import {
+  SendToClientDrawer,
+  type SendFolderTarget,
+} from './components/SendToClientDrawer';
 import styles from './ProjectDetailPage.module.css';
 
 export interface ProjectDetailPageProps {
@@ -99,6 +109,9 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
     ProjectDepartmentTreeResponse[]
   >([]);
   const [documents, setDocuments] = useState<ProjectDocumentsResponse[]>([]);
+  const [clientShares, setClientShares] = useState<
+    ClientDocumentShareResponse[]
+  >([]);
   const [handovers, setHandovers] = useState<ProjectHandoverResponse[]>([]);
   const [departments, setDepartments] = useState<DepartmentResponse[]>([]);
   const [allUsers, setAllUsers] = useState<UserResponse[]>([]);
@@ -120,6 +133,10 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   const [rejectComments, setRejectComments] = useState('');
   const [selectedFileForAi, setSelectedFileForAi] =
     useState<SplitDrawerFileTarget | null>(null);
+  const [sendClientTarget, setSendClientTarget] =
+    useState<ProjectDocumentsResponse | null>(null);
+  const [sendFolderTarget, setSendFolderTarget] =
+    useState<SendFolderTarget | null>(null);
   const [docDeptFilter, setDocDeptFilter] = useState<string>('All');
   const [activeFolderId, setActiveFolderId] = useState<string | null>(null);
   const [expandedFolderIds, setExpandedFolderIds] = useState<
@@ -169,7 +186,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   const loadProjectBundle = useCallback(async () => {
     setLoading(true);
     try {
-      const [projRes, deptsRes, usersRes, handoversRes, foldersRes, treeRes] =
+      const [projRes, deptsRes, usersRes, handoversRes, foldersRes, treeRes, sharesRes] =
         await Promise.all([
           projectService.getById(projectCode),
           departmentService.getAll(),
@@ -183,6 +200,9 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
           projectFolderService
             .getTreeByProject(projectCode)
             .catch(() => ({ data: [] as ProjectDepartmentTreeResponse[] })),
+          clientShareService
+            .getByProject(projectCode)
+            .catch(() => ({ data: [] as ClientDocumentShareResponse[] })),
         ]);
 
       setProject(projRes?.data ?? null);
@@ -191,6 +211,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
       setHandovers(Array.isArray(handoversRes?.data) ? handoversRes.data : []);
       setFolders(Array.isArray(foldersRes?.data) ? foldersRes.data : []);
       setProjectTree(Array.isArray(treeRes?.data) ? treeRes.data : []);
+      setClientShares(Array.isArray(sharesRes?.data) ? sharesRes.data : []);
 
       let loadedPd: ProjectDepartmentResponse | null = null;
       try {
@@ -257,6 +278,9 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
       projectFolderService
         .getTreeByProject(projectCode)
         .catch(() => ({ data: [] as ProjectDepartmentTreeResponse[] })),
+      clientShareService
+        .getByProject(projectCode)
+        .catch(() => ({ data: [] as ClientDocumentShareResponse[] })),
     ])
       .then(
         async ([
@@ -266,6 +290,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
           handoversRes,
           foldersRes,
           treeRes,
+          sharesRes,
         ]) => {
           if (!active) return;
           setProject(projRes?.data ?? null);
@@ -276,6 +301,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
           );
           setFolders(Array.isArray(foldersRes?.data) ? foldersRes.data : []);
           setProjectTree(Array.isArray(treeRes?.data) ? treeRes.data : []);
+          setClientShares(Array.isArray(sharesRes?.data) ? sharesRes.data : []);
 
           let loadedPd: ProjectDepartmentResponse | null = null;
           try {
@@ -862,10 +888,39 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
       },
     },
     {
+      title: 'Client Status',
+      key: 'clientShareStatus',
+      render: (_, record) => {
+        const cStatus = record.clientShareStatus as ClientShareStatus | undefined;
+        if (!cStatus) {
+          return <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>Not sent</span>;
+        }
+        const metaMap: Record<ClientShareStatus, { label: string; color: string }> = {
+          SENT: { label: 'Sent to client', color: 'processing' },
+          ACCEPTED: { label: 'Client accepted', color: 'success' },
+          REMARKS_ADDED: { label: 'Client remarks', color: 'warning' },
+        };
+        const cMeta = metaMap[cStatus] ?? metaMap.SENT;
+        const tip = [
+          record.lastClientName ? `Client: ${record.lastClientName}` : null,
+          record.lastClientRemarks ? `Remarks: ${record.lastClientRemarks}` : null,
+        ]
+          .filter(Boolean)
+          .join(' · ');
+        return (
+          <Tooltip title={tip || undefined}>
+            <Tag color={cMeta.color} style={{ borderRadius: 9999, margin: 0 }}>
+              {cMeta.label}
+            </Tag>
+          </Tooltip>
+        );
+      },
+    },
+    {
       title: 'Actions',
       key: 'actions',
       align: 'right',
-      width: 280,
+      width: 340,
       render: (_, record) => {
         const status = record.reviewStatus ?? 'DRAFT';
         const isDocOwner = Boolean(
@@ -876,6 +931,8 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
         const canApproveDoc =
           status === 'PENDING' &&
           (isAdmin || isDepartmentHead(record.departmentId));
+        const canSendToClient =
+          isAdmin || isDepartmentHead(record.departmentId);
         return (
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             {isDocOwner && (status === 'DRAFT' || status === 'CHANGES_REQUESTED') && (
@@ -913,6 +970,18 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                 </CustomButton>
               </>
             )}
+            {canSendToClient && (
+              <Tooltip title="Send document to client">
+                <CustomButton
+                  size="small"
+                  variant="default"
+                  icon={<Mail size={13} />}
+                  onClick={() => setSendClientTarget(record)}
+                >
+                  Send to client
+                </CustomButton>
+              </Tooltip>
+            )}
             {record.documentUrl && (
               <Tooltip title="Open file">
                 <CustomButton
@@ -923,10 +992,16 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                 />
               </Tooltip>
             )}
-            <Tooltip title="Inspect with AI">
+            <Tooltip
+              title={
+                record.lastClientRemarks
+                  ? 'Reach client remarks with AI'
+                  : 'Inspect with AI'
+              }
+            >
               <CustomButton
                 size="small"
-                variant="ghost"
+                variant={record.lastClientRemarks ? 'ai' : 'ghost'}
                 icon={<Sparkles size={14} />}
                 onClick={() =>
                   setSelectedFileForAi({
@@ -944,6 +1019,15 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                         ? `Description: ${record.description}`
                         : 'No description provided.',
                     ],
+                    clientRemarks: record.lastClientRemarks
+                      ? {
+                          clientName: record.lastClientName || 'Client',
+                          clientEmail: record.lastClientEmail,
+                          status: record.clientShareStatus,
+                          remarks: record.lastClientRemarks,
+                          respondedAt: record.lastClientRespondedAt,
+                        }
+                      : undefined,
                   })
                 }
               />
@@ -1265,6 +1349,34 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                   }
                 >
                   Subfolder
+                </CustomButton>
+              </Tooltip>
+            )}
+            {(isAdmin || isDepartmentHead(deptNode.departmentId)) && (
+              <Tooltip
+                title={
+                  stats.files === 0
+                    ? 'Add documents before sending this folder'
+                    : 'Send entire folder to client'
+                }
+              >
+                <CustomButton
+                  size="small"
+                  variant="default"
+                  icon={<Mail size={12} />}
+                  disabled={stats.files === 0}
+                  onClick={() =>
+                    setSendFolderTarget({
+                      folderId: folder.folderId,
+                      folderName: folder.folderName,
+                      departmentName: deptNode.departmentName,
+                      directFileCount: files.length,
+                      totalFileCount: stats.files,
+                      subfolderCount: totalSubFolders,
+                    })
+                  }
+                >
+                  Send folder
                 </CustomButton>
               </Tooltip>
             )}
@@ -1793,6 +1905,419 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                         })
                       )}
                     </div>
+                  ),
+                },
+                {
+                  key: 'client-feedback',
+                  label: `Client Feedback (${clientShares.length})`,
+                  children: (
+                    <Card className={styles.card} styles={{ body: { padding: 0 } }}>
+                      {clientShares.length === 0 ? (
+                        <div style={{ padding: 24 }}>
+                          <EmptyState
+                            icon={<MessageSquareQuote size={20} strokeWidth={1.8} />}
+                            title="No documents shared with clients yet"
+                            description="When a department head sends a document or folder to a client, the share link, acceptance status, and remarks appear here for the whole project team."
+                          />
+                        </div>
+                      ) : (
+                        <Table<ClientDocumentShareResponse>
+                          rowKey="id"
+                          dataSource={clientShares}
+                          size="small"
+                          scroll={{ x: 'max-content' }}
+                          pagination={{ pageSize: 10 }}
+                          expandable={{
+                            rowExpandable: (s) =>
+                              s.shareType === 'FOLDER' &&
+                              Array.isArray(s.items) &&
+                              s.items.length > 0,
+                            expandedRowRender: (s) => (
+                              <div style={{ padding: '4px 12px' }}>
+                                <Table
+                                  rowKey="documentId"
+                                  dataSource={s.items ?? []}
+                                  size="small"
+                                  pagination={false}
+                                  columns={[
+                                    {
+                                      title: 'Document in Folder',
+                                      key: 'doc',
+                                      render: (_, item) => (
+                                        <div>
+                                          <div style={{ fontWeight: 500 }}>
+                                            {item.documentName}
+                                          </div>
+                                          <div
+                                            style={{
+                                              fontSize: 11,
+                                              color: 'var(--text-secondary)',
+                                            }}
+                                          >
+                                            {item.folderName
+                                              ? `${item.folderName} · `
+                                              : ''}
+                                            {item.documentVersion || 'Rev A'}
+                                          </div>
+                                        </div>
+                                      ),
+                                    },
+                                    {
+                                      title: 'Status',
+                                      dataIndex: 'status',
+                                      key: 'status',
+                                      render: (st: ClientShareStatus) => {
+                                        const map: Record<
+                                          ClientShareStatus,
+                                          { label: string; color: string }
+                                        > = {
+                                          SENT: {
+                                            label: 'Pending',
+                                            color: 'processing',
+                                          },
+                                          ACCEPTED: {
+                                            label: 'Accepted',
+                                            color: 'success',
+                                          },
+                                          REMARKS_ADDED: {
+                                            label: 'Remarks Added',
+                                            color: 'warning',
+                                          },
+                                        };
+                                        const m = map[st] ?? map.SENT;
+                                        return (
+                                          <Tag
+                                            color={m.color}
+                                            style={{
+                                              borderRadius: 9999,
+                                              margin: 0,
+                                            }}
+                                          >
+                                            {m.label}
+                                          </Tag>
+                                        );
+                                      },
+                                    },
+                                    {
+                                      title: 'Client Remarks',
+                                      dataIndex: 'clientRemarks',
+                                      key: 'clientRemarks',
+                                      render: (val?: string) =>
+                                        val ? (
+                                          <span style={{ whiteSpace: 'pre-wrap' }}>
+                                            {val}
+                                          </span>
+                                        ) : (
+                                          <span
+                                            style={{
+                                              color: 'var(--text-muted)',
+                                            }}
+                                          >
+                                            —
+                                          </span>
+                                        ),
+                                    },
+                                    {
+                                      title: 'Actions',
+                                      key: 'actions',
+                                      align: 'right',
+                                      render: (_, item) => (
+                                        <CustomButton
+                                          size="small"
+                                          variant={
+                                            item.clientRemarks
+                                              ? 'ai'
+                                              : 'default'
+                                          }
+                                          icon={<Sparkles size={13} />}
+                                          onClick={() =>
+                                            setSelectedFileForAi({
+                                              fileKey: item.documentId,
+                                              fileName: item.documentName,
+                                              dept:
+                                                s.departmentName ||
+                                                'Department',
+                                              version:
+                                                item.documentVersion || 'Rev A',
+                                              documentUrl: item.documentUrl,
+                                              lines: [
+                                                `Document: ${item.documentName}`,
+                                                `Folder: ${s.folderName || ''}`,
+                                                `Client: ${s.clientName} (${s.clientEmail})`,
+                                                item.clientRemarks
+                                                  ? `Client Remarks: ${item.clientRemarks}`
+                                                  : 'No client remarks yet.',
+                                              ],
+                                              clientRemarks: item.clientRemarks
+                                                ? {
+                                                    clientName: s.clientName,
+                                                    clientOrganization:
+                                                      s.clientOrganization,
+                                                    clientEmail: s.clientEmail,
+                                                    status: item.status,
+                                                    remarks: item.clientRemarks,
+                                                    respondedAt:
+                                                      item.respondedAt,
+                                                  }
+                                                : undefined,
+                                            })
+                                          }
+                                        >
+                                          {item.clientRemarks
+                                            ? 'AI for Remarks'
+                                            : 'Open AI'}
+                                        </CustomButton>
+                                      ),
+                                    },
+                                  ]}
+                                />
+                              </div>
+                            ),
+                          }}
+                          columns={[
+                            {
+                              title: 'Document / Folder',
+                              key: 'documentName',
+                              render: (_, s) => {
+                                const isFolderShare = s.shareType === 'FOLDER';
+                                const itemCount = s.items?.length ?? 0;
+                                const accepted = (s.items ?? []).filter(
+                                  (i) => i.status === 'ACCEPTED'
+                                ).length;
+                                const withRemarks = (s.items ?? []).filter(
+                                  (i) => i.status === 'REMARKS_ADDED'
+                                ).length;
+                                return (
+                                  <div>
+                                    <div
+                                      style={{
+                                        fontWeight: 600,
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: 6,
+                                      }}
+                                    >
+                                      {isFolderShare ? (
+                                        <Folder
+                                          size={14}
+                                          color="var(--color-primary)"
+                                        />
+                                      ) : (
+                                        <FileText
+                                          size={14}
+                                          color="var(--color-primary)"
+                                        />
+                                      )}
+                                      {isFolderShare
+                                        ? s.folderName || s.documentName
+                                        : s.documentName}
+                                      {isFolderShare && (
+                                        <Tag
+                                          color="processing"
+                                          style={{
+                                            margin: 0,
+                                            borderRadius: 9999,
+                                            fontSize: 11,
+                                          }}
+                                        >
+                                          Folder · {itemCount} docs
+                                        </Tag>
+                                      )}
+                                    </div>
+                                    <div
+                                      style={{
+                                        fontSize: 11,
+                                        color: 'var(--text-secondary)',
+                                      }}
+                                    >
+                                      {s.departmentName || 'Department'} ·{' '}
+                                      {isFolderShare
+                                        ? `${accepted} accepted · ${withRemarks} remarks`
+                                        : s.documentVersion || 'Rev A'}
+                                    </div>
+                                  </div>
+                                );
+                              },
+                            },
+                            {
+                              title: 'Client',
+                              key: 'client',
+                              render: (_, s) => (
+                                <div>
+                                  <div style={{ fontWeight: 500 }}>
+                                    {s.clientName}
+                                    {s.clientOrganization
+                                      ? ` · ${s.clientOrganization}`
+                                      : ''}
+                                  </div>
+                                  <div
+                                    style={{
+                                      fontSize: 11,
+                                      color: 'var(--text-secondary)',
+                                    }}
+                                  >
+                                    {s.clientEmail}
+                                  </div>
+                                </div>
+                              ),
+                            },
+                            {
+                              title: 'Status',
+                              dataIndex: 'status',
+                              key: 'status',
+                              render: (st: ClientShareStatus) => {
+                                const map: Record<
+                                  ClientShareStatus,
+                                  { label: string; color: string }
+                                > = {
+                                  SENT: {
+                                    label: 'Awaiting Client',
+                                    color: 'processing',
+                                  },
+                                  ACCEPTED: {
+                                    label: 'Accepted',
+                                    color: 'success',
+                                  },
+                                  REMARKS_ADDED: {
+                                    label: 'Remarks Added',
+                                    color: 'warning',
+                                  },
+                                };
+                                const m = map[st] ?? map.SENT;
+                                return (
+                                  <Tag
+                                    color={m.color}
+                                    style={{ borderRadius: 9999, margin: 0 }}
+                                  >
+                                    {m.label}
+                                  </Tag>
+                                );
+                              },
+                            },
+                            {
+                              title: 'Client Remarks',
+                              dataIndex: 'clientRemarks',
+                              key: 'clientRemarks',
+                              width: 320,
+                              render: (val?: string) =>
+                                val ? (
+                                  <span style={{ whiteSpace: 'pre-wrap' }}>
+                                    {val}
+                                  </span>
+                                ) : (
+                                  <span style={{ color: 'var(--text-muted)' }}>
+                                    —
+                                  </span>
+                                ),
+                            },
+                            {
+                              title: 'Sent / Responded',
+                              key: 'dates',
+                              render: (_, s) => (
+                                <div style={{ fontSize: 12 }}>
+                                  <div>
+                                    Sent:{' '}
+                                    {s.sentAt
+                                      ? new Date(s.sentAt).toLocaleDateString()
+                                      : '—'}
+                                  </div>
+                                  {s.respondedAt && (
+                                    <div style={{ color: 'var(--text-secondary)' }}>
+                                      Replied:{' '}
+                                      {new Date(
+                                        s.respondedAt
+                                      ).toLocaleDateString()}
+                                    </div>
+                                  )}
+                                </div>
+                              ),
+                            },
+                            {
+                              title: 'Actions',
+                              key: 'actions',
+                              align: 'right',
+                              render: (_, s) => (
+                                <div
+                                  style={{
+                                    display: 'inline-flex',
+                                    gap: 4,
+                                    alignItems: 'center',
+                                  }}
+                                >
+                                  <Tooltip title="Copy public link">
+                                    <CustomButton
+                                      size="small"
+                                      variant="ghost"
+                                      icon={<Copy size={13} />}
+                                      onClick={async () => {
+                                        try {
+                                          await navigator.clipboard.writeText(
+                                            s.shareUrl
+                                          );
+                                          notify.success('Public link copied.');
+                                        } catch {
+                                          notify.warning(
+                                            'Could not copy link.'
+                                          );
+                                        }
+                                      }}
+                                    />
+                                  </Tooltip>
+                                  <Tooltip title="Open public client page">
+                                    <CustomButton
+                                      size="small"
+                                      variant="ghost"
+                                      icon={<ExternalLink size={13} />}
+                                      onClick={() =>
+                                        window.open(s.shareUrl, '_blank')
+                                      }
+                                    />
+                                  </Tooltip>
+                                  {s.shareType !== 'FOLDER' && (
+                                    <CustomButton
+                                      size="small"
+                                      variant={s.clientRemarks ? 'ai' : 'default'}
+                                      icon={<Sparkles size={13} />}
+                                      onClick={() =>
+                                        setSelectedFileForAi({
+                                          fileKey: s.documentId || s.id,
+                                          fileName: s.documentName,
+                                          dept: s.departmentName || 'Department',
+                                          version: s.documentVersion || 'Rev A',
+                                          documentUrl: s.documentUrl,
+                                          lines: [
+                                            `Document: ${s.documentName}`,
+                                            `Client: ${s.clientName} (${s.clientEmail})`,
+                                            s.clientRemarks
+                                              ? `Client Remarks: ${s.clientRemarks}`
+                                              : 'No client remarks yet.',
+                                          ],
+                                          clientRemarks: s.clientRemarks
+                                            ? {
+                                                clientName: s.clientName,
+                                                clientOrganization:
+                                                  s.clientOrganization,
+                                                clientEmail: s.clientEmail,
+                                                status: s.status,
+                                                remarks: s.clientRemarks,
+                                                respondedAt: s.respondedAt,
+                                              }
+                                            : undefined,
+                                        })
+                                      }
+                                    >
+                                      {s.clientRemarks
+                                        ? 'AI for Remarks'
+                                        : 'Open AI'}
+                                    </CustomButton>
+                                  )}
+                                </div>
+                              ),
+                            },
+                          ]}
+                        />
+                      )}
+                    </Card>
                   ),
                 },
                 {
@@ -2408,6 +2933,20 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
           </Form.Item>
         </Form>
       </FloatingDrawer>
+
+      {/* Send to Client Drawer (Document or Folder) */}
+      <SendToClientDrawer
+        open={Boolean(sendClientTarget || sendFolderTarget)}
+        document={sendClientTarget}
+        folder={sendFolderTarget}
+        onClose={() => {
+          setSendClientTarget(null);
+          setSendFolderTarget(null);
+        }}
+        onSent={() => {
+          void loadProjectBundle();
+        }}
+      />
 
       {/* AI Split Drawer */}
       <FileAiSplitDrawer

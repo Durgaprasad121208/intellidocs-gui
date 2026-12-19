@@ -49,6 +49,12 @@ export const ROUTES = {
     APPROVED: '/reviews/approved',
   },
 
+  CLIENTS: '/clients',
+
+  TRANSMITTALS: '/transmittals',
+
+  CLIENT_REVIEW: (token: string) => `/client-review/${token}`,
+
   AUDIT: '/audit',
 } as const;
 

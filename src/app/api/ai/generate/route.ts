@@ -16,6 +16,7 @@ interface GenerateBody {
   template?: string;
   prompt?: string;
   currentDraft?: string;
+  clientRemarks?: string;
   mode?: 'generate' | 'refine';
   model?: string;
 }
@@ -52,10 +53,13 @@ export async function POST(req: NextRequest) {
     ? `Project context: "${body.project.trim()}". `
     : '';
   const titleContext = customTitle ? `Document title: "${customTitle}". ` : '';
+  const remarksContext = body.clientRemarks?.trim()
+    ? `\n\nClient Remarks / Feedback to Address:\n"""\n${body.clientRemarks.trim()}\n"""\nPrioritize resolving every point raised in the client remarks accurately.`
+    : '';
 
   const systemPrompt = isRefine
     ? `You are a senior technical documentation assistant.
-Update and refine the existing ${body.template || 'document'} (${titleContext}${projectContext}) strictly according to the user's instruction.
+Update and refine the existing ${body.template || 'document'} (${titleContext}${projectContext}) strictly according to the user's instruction${body.clientRemarks?.trim() ? ' and the provided client remarks' : ''}.
 Return the complete updated document in clean Markdown with headings (#, ##), numbered sections, and bullet points.`
     : `You are a senior technical documentation assistant.
 Write a comprehensive, well-structured document that directly and specifically addresses the user's prompt. Keep the user's requested topic as the central subject of the entire document—do not substitute generic boilerplate or platform overviews.
@@ -63,8 +67,8 @@ Use the "${body.template || 'Technical Specification'}" format as a structural g
 Return clean Markdown with a clear title (#), headings (##), numbered sections, and concrete, topic-specific details.`;
 
   const userMessage = isRefine
-    ? `Instruction:\n${prompt}\n\nCurrent Document:\n${body.currentDraft}`
-    : prompt;
+    ? `Instruction:\n${prompt}${remarksContext}\n\nCurrent Document:\n${body.currentDraft}`
+    : `${prompt}${remarksContext}`;
 
   const headerGeminiKey = req.headers.get('x-gemini-api-key') || undefined;
   const {
