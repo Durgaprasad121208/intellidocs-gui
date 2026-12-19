@@ -19,7 +19,18 @@ export async function proxyApiRequest(
   { targetPath, responseType = 'json', bodyOverride }: ProxyOptions
 ): Promise<NextResponse> {
   const url = new URL(req.url);
-  const targetUrl = `${BACKEND_BASE_URL}${targetPath}${url.search}`;
+  const backendPathname = (() => {
+    try {
+      return new URL(BACKEND_BASE_URL).pathname.replace(/\/+$/, '');
+    } catch {
+      return '';
+    }
+  })();
+  const resolvedTargetPath =
+    backendPathname.startsWith('/api') && targetPath.startsWith('/api/')
+      ? targetPath.slice(4)
+      : targetPath;
+  const targetUrl = `${BACKEND_BASE_URL}${resolvedTargetPath}${url.search}`;
 
   const headers: Record<string, string> = {};
   req.headers.forEach((value, key) => {

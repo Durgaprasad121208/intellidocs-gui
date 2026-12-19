@@ -1,7 +1,7 @@
 /**
  * Single source of truth for environment-driven configuration.
  */
-const DEFAULT_BACKEND_BASE_URL = 'http://api.enggis.com/api/intellidocs';
+const DEFAULT_BACKEND_BASE_URL = 'https://api.enggis.com/api/intellidocs';
 
 const resolveBackendBaseUrl = (): string => {
   const configured =
